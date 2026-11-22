@@ -44,8 +44,15 @@ To compile the program by yourself, you will need:
 - MSVC v143 Build Tools
 - CMake v3.31 or higher
 
-To generate the build system (recommended generator is Ninja): `cmake -S. -Bbuild -GNinja`  
-To compile the project (Release x64 only at the moment): `cmake --build build`
+All commands should be run in a Visual Studio Native Tools Command Prompt, as it handles the `cl.exe` architecture configuration.
+
+### Commands for x64 Native Tools (64-bit, recommended)
+To generate the build system (using the Ninja generator): `cmake -S . -B "build/x64" -G "Ninja"`  
+To compile the project (in Release mode): `cmake --build build/x64`
+
+### Commands for x86 Native Tools (32-bit, legacy)
+To generate the build system (using the Ninja generator): `cmake -S . -B "build/x86" -G "Ninja"`  
+To compile the project (in Release mode): `cmake --build build/x86`
 
 ### clangd
 It is highly recommended to install clangd to benefit from it's features such as code completion and clang-tidy diagnostics.  

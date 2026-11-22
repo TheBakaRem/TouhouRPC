@@ -36,4 +36,10 @@ target_sources(Discord
     include/user_manager.h
     include/voice_manager.h
 )
-target_link_libraries(Discord PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/libraries/x64/discord_game_sdk.dll.lib)
+
+# Link to the correct library whether we compile on x64 or x86
+target_link_libraries(Discord
+  PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/x64/discord_game_sdk.dll.lib
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/x86/discord_game_sdk.dll.lib
+)
