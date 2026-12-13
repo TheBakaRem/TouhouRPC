@@ -1,15 +1,18 @@
 #pragma once
+
+#include <cstdint>
 #include <string>
+
 #include "TouhouBase.hpp"
 #include "WindowsUtils.hpp"
 
 
-enum GameType {
+enum class GameTypeLoLK : uint8_t {
     POINT_DEVICE,
     LEGACY,
 };
 
-enum ExtraBossState {
+enum class ExtraBossStateLoLK : uint8_t {
     JUNKO_AND_HECATIA,
     JUNKO,
     HECATIA,
@@ -17,37 +20,50 @@ enum ExtraBossState {
 
 class Touhou15 : public TouhouBase {
 public:
-    Touhou15(PROCESSENTRY32W const& pe32);
-    ~Touhou15();
+    explicit Touhou15(PROCESSENTRY32W const& pe32);
 
-    // Inherited from TouhouBase
-    int64_t getClientId() const override { return 712067916862062633; };
-    const char* getGameName() const override { return "Touhou 15 - Legacy of Lunatic Kingdom"; }
+    [[nodiscard]] int64_t getClientId() const override { return 712067916862062633; };
+    [[nodiscard]] std::string getGameName() const override { return "Touhou 15 - Legacy of Lunatic Kingdom"; }
 
     void readDataFromGameProcess() override;
     void setSmallImageInfo(std::string& icon, std::string& text) const override;
 
-    // Inherited from TouhouBase
-    std::string getMidbossName() const override;
-    std::string getBossName() const override;
-    std::string getBGMName() const override;
-    std::string getCustomResources() const override;
+    [[nodiscard]] std::string getMidbossName() const override;
+    [[nodiscard]] std::string getBossName() const override;
+    [[nodiscard]] std::string getBGMName() const override;
+    [[nodiscard]] std::string getCustomResources() const override;
 
     bool stateHasChangedSinceLastCheck() override;
 
-protected:
-    GameMode gameMode{ GAME_MODE_STANDARD };
-    int bgm{ 0 };
-    GameType gameType{ POINT_DEVICE };
-    int retryCount{ 0 }; // Game retry count for Pointdevice
-    int chapterRetryCount{ 0 }; // Chapter retry count for Pointdevice
-
-    int stageChapter{ 0 };
-    int currentStageChapterFrames{ 0 };
-    ExtraBossState extraBossState{ ExtraBossState::JUNKO_AND_HECATIA };
-    ExtraBossState prevExtraBossState{ ExtraBossState::JUNKO_AND_HECATIA }; // for checking if it changed since last time
-
 private:
+    // Game mode
+    GameMode gameMode{ GameMode::GAME_MODE_STANDARD };
+
+    // Music number
+    int bgm{ 0 };
+    
+    // LoLK Game type (Pointdevice or Legacy)
+    GameTypeLoLK gameType{ GameTypeLoLK::POINT_DEVICE };
+
+    // Game retry count for Pointdevice
+    int retryCount{ 0 };
+
+    // Chapter retry count for Pointdevice
+    int chapterRetryCount{ 0 };
+
+    // Stage chapter number
+    int stageChapter{ 0 };
+
+    // Frames passed in current chapter
+    int currentStageChapterFrames{ 0 };
+
+    // Hecatia state, used for boss name update when Junko joins the fray
+    ExtraBossStateLoLK extraBossState{ ExtraBossStateLoLK::JUNKO_AND_HECATIA };
+    
+    // Previous Hecatia state, for checking if it changed since last time
+    ExtraBossStateLoLK prevExtraBossState{ ExtraBossStateLoLK::JUNKO_AND_HECATIA };
+
+    // Game addresses, correct in v1.00b
     enum address : TouhouAddress {
         CHARACTER = 0x004E7404L,
         GAME_TYPE = 0x004E9BECL,

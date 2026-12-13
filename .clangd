@@ -16,21 +16,31 @@ Diagnostics:
     Remove: [
       cppcoreguidelines-avoid-c-arrays,
       cppcoreguidelines-avoid-do-while,
+      cppcoreguidelines-avoid-magic-numbers,
+      cppcoreguidelines-non-private-member-variables-in-classes,
       cppcoreguidelines-pro-bounds-array-to-pointer-decay,
       cppcoreguidelines-pro-type-reinterpret-cast,
+      cppcoreguidelines-use-enum-class,
       google-readability-todo,
+      misc-non-private-member-variables-in-classes,
       modernize-avoid-c-arrays,
       modernize-use-trailing-return-type,
+      performance-enum-size,
       performance-no-int-to-ptr,
-      readability-identifier-length
+      readability-identifier-length,
+      readability-magic-numbers,
     ]
     FastCheckFilter: None
   MissingIncludes: Strict
   UnusedIncludes: Strict
   Includes:
     IgnoreHeader: [
+      # <Windows.h> already includes these header files.
       consoleapi\.h,
+      handleapi\.h,
+      minwinbase\.h,
       minwindef\.h,
+      processthreadsapi\.h,
       winnt\.h
     ]
 InlayHints:

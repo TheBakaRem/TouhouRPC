@@ -1,27 +1,25 @@
 #include "Touhou11.hpp"
 
+#include <regex>
+#include <string>
+
+#include "Enums.hpp"
+#include "TouhouBase.hpp"
+#include "WindowsUtils.hpp"
+
+
 Touhou11::Touhou11(PROCESSENTRY32W const& pe32) : TouhouBase(pe32) {}
 
-Touhou11::~Touhou11() {}
-
 void Touhou11::readDataFromGameProcess() {
-    char mainMenuState = -1;
-    state.gameState = GameState::Playing;
-    state.stageState = StageState::Stage;
-
     // The BGM playing will be used to determine a lot of things
-    std::string bgm_playing = ReadProcessMemoryString(processHandle, BGM_STR_1, 20);
+    const std::string bgm_playing = ReadProcessMemoryString(processHandle, BGM_STR_1, 20);
 
-    // Check if the game over music is playing.
-    if (bgm_playing == "th10_17.wav") {
-        state.gameState = GameState::GameOver;
+    // Get music number value "YY" from BGM string name "thXX_YY.wav"
+    const std::regex reg(R"((bgm/)?th\d+_(\d+).wav)");
+    std::smatch matches;
+    if (std::regex_search(bgm_playing, matches, reg)) {
+        bgm = std::stoi(matches.str(2));
     }
-
-    // Convert the part after the _ and before the . to int
-    // That way it is possible to switch case the BGM playing
-    bool prefixBGM = bgm_playing[0] == 'b';
-    char bgm_id_str[3]{ bgm_playing[prefixBGM ? 9 : 5], bgm_playing[prefixBGM ? 10 : 6], '\0' };
-    bgm = atoi(bgm_id_str);
 
     // Character
     character = ReadProcessMemoryInt(processHandle, CHARACTER);
@@ -32,7 +30,7 @@ void Touhou11::readDataFromGameProcess() {
     }
 
     // Teammate
-    int subCharacter = ReadProcessMemoryInt(processHandle, SUB_CHARACTER);
+    const int subCharacter = ReadProcessMemoryInt(processHandle, SUB_CHARACTER);
     switch (subCharacter) {
         default:
         case 0: state.subCharacter = (state.character == Character::Reimu) ? SubCharacter::AndYukari : SubCharacter::AndAlice; break;
@@ -64,13 +62,14 @@ void Touhou11::readDataFromGameProcess() {
     gameStateFrames = ReadProcessMemoryInt(processHandle, GAME_STATE_FRAMES);
 
     // Menu state
-    TouhouAddress menuPtr = ReadProcessMemoryInt(processHandle, MENU_POINTER); // Get menu class address
-    if (state.gameState == GameState::Playing && menuPtr) {
-        int inSubMenu = ReadProcessMemoryInt(processHandle, (menuPtr + 0xB0));
+    const TouhouAddress menuPtr = ReadProcessMemoryInt(processHandle, MENU_POINTER); // Get menu class address
+    if (menuPtr != 0) {
+        // In the main menu
+        state.gameState = GameState::MainMenu;
 
+        const int inSubMenu = ReadProcessMemoryInt(processHandle, (menuPtr + 0xB0));
         if (inSubMenu != 0) {
-            int subMenuSelection = ReadProcessMemoryInt(processHandle, (menuPtr + 0x30));
-
+            const int subMenuSelection = ReadProcessMemoryInt(processHandle, (menuPtr + 0x30));
             switch (subMenuSelection) {
                 default:
                 case 0: state.mainMenuState = MainMenuState::GameStart; break;
@@ -85,37 +84,49 @@ void Touhou11::readDataFromGameProcess() {
         else {
             state.mainMenuState = MainMenuState::TitleScreen;
         }
-
-        mainMenuState = 0;
-        state.gameState = GameState::MainMenu;
     }
+    else {
+        // In game and splash title screen
+        state.gameState = GameState::Playing_CustomResources;
+        state.stageState = StageState::Stage;
 
-    if (state.gameState == GameState::Playing) {
         // Note that ZUN's naming for the BGM file names is not very consistent
         switch (bgm) {
+            // Splash title screen
             case 0:
-                mainMenuState = 0;
                 state.mainMenuState = MainMenuState::TitleScreen;
                 state.gameState = GameState::MainMenu;
                 break;
-            case 18: // ending
+
+            // Ending
+            case 18:
                 state.gameState = GameState::Ending;
                 break;
-            case 19: // staff roll
+
+            // Staff roll
+            case 19:
                 state.gameState = GameState::StaffRoll;
                 break;
+
+            // The rest should be in-game
             default:
                 break;
         }
     }
+  
+    // Check if the game over music is playing.
+    if (bgm_playing == "th10_17.wav") {
+        state.gameState = GameState::GameOver;
+    }
 
-    TouhouAddress enemyStatePtr = ReadProcessMemoryInt(processHandle, ENEMY_STATE); // Get enemy state address
-    if (state.gameState == GameState::Playing && enemyStatePtr) {
-        int fightingBoss = ReadProcessMemoryInt(processHandle, (enemyStatePtr + 0x131C));
+    const TouhouAddress enemyStatePtr = ReadProcessMemoryInt(processHandle, ENEMY_STATE); // Get enemy state address
+    if (state.gameState == GameState::Playing_CustomResources && (enemyStatePtr != 0)) {
+        const int fightingBoss = ReadProcessMemoryInt(processHandle, (enemyStatePtr + 0x131C));
 
+        // NOLINTBEGIN(bugprone-branch-clone)
         if (fightingBoss == 3) {
             // Stage 1: Kisume
-            if (stage == 1 && (gameState >= 6 && gameState <= 8) || gameState == 15) {
+            if ((stage == 1 && (gameState >= 6 && gameState <= 8)) || gameState == 15) {
                 state.stageState = StageState::Midboss;
             }
             // Stage 1: Yamame
@@ -181,27 +192,28 @@ void Touhou11::readDataFromGameProcess() {
                 state.stageState = StageState::Boss;
             }
         }
+        // NOLINTEND(bugprone-branch-clone)
     }
 
     // Read current game progress
     state.lives = ReadProcessMemoryInt(processHandle, LIVES);
-    int integerPower = ReadProcessMemoryInt(processHandle, POWER);
-    power = static_cast<float>(integerPower) / 20.0f;
+
+    // The game stores power value increments as integer, but is displayed as float. 1 increment = 0.05 power.
+    const int integerPower = ReadProcessMemoryInt(processHandle, POWER);
+    power = static_cast<float>(integerPower) / 20.0F;
+
     state.score = ReadProcessMemoryInt(processHandle, SCORE);
     state.gameOvers = ReadProcessMemoryInt(processHandle, GAMEOVERS);
 
-    if (state.gameState == GameState::Playing) {
-        int practiceFlag = ReadProcessMemoryInt(processHandle, PRACTICE_FLAG);
-        int replayFlag = ReadProcessMemoryInt(processHandle, REPLAY_FLAG);
+    if (state.gameState == GameState::Playing_CustomResources) {
+        const int practiceFlag = ReadProcessMemoryInt(processHandle, PRACTICE_FLAG);
+        const int replayFlag = ReadProcessMemoryInt(processHandle, REPLAY_FLAG);
 
         if (practiceFlag == 16) {
             state.gameState = GameState::StagePractice;
         }
         else if (replayFlag == 2) {
             state.gameState = GameState::WatchingReplay;
-        }
-        else {
-            state.gameState = GameState::Playing_CustomResources; // display power instead of bombs
         }
     }
 }
@@ -233,9 +245,10 @@ std::string Touhou11::getBossName() const {
 }
 
 std::string Touhou11::getBGMName() const {
-    return th11_musicNames[bgm];
+    return th11_musicNames.at(bgm);
 }
 
+// Display power instead of bombs
 std::string Touhou11::getCustomResources() const {
     std::string resources = std::to_string(state.lives);
     resources.append("/");

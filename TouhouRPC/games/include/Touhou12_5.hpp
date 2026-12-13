@@ -1,36 +1,36 @@
 #pragma once
+
+#include <cstdint>
 #include <string>
+
 #include "TouhouBase.hpp"
 #include "WindowsUtils.hpp"
 
 
 class Touhou12_5 : public TouhouBase {
 public:
-    Touhou12_5(PROCESSENTRY32W const& pe32);
-    ~Touhou12_5();
+    explicit Touhou12_5(PROCESSENTRY32W const& pe32);
 
-    // Inherited from TouhouBase
-    int64_t getClientId() const override { return 896809286456467456; };
-    const char* getGameName() const override { return "Touhou 12.5 - Double Spoiler"; }
+    [[nodiscard]] int64_t getClientId() const override { return 896809286456467456; };
+    [[nodiscard]] std::string getGameName() const override { return "Touhou 12.5 - Double Spoiler"; }
 
     void readDataFromGameProcess() override;
 
-    // Inherited from TouhouBase
-    std::string getMidbossName() const override { return notSupported; }
-    std::string getBossName() const override { return notSupported; }
-    std::string getStageName() const override;
-    std::string getBGMName() const override;
+    [[nodiscard]] std::string getMidbossName() const override { return notSupported; }
+    [[nodiscard]] std::string getBossName() const override { return notSupported; }
+    [[nodiscard]] std::string getStageName() const override;
+    [[nodiscard]] std::string getBGMName() const override;
 
-    void setGameInfo(std::string& info) const override; // Override for the Playing_CustomResources state
+    void setGameStateInfo(std::string& info) const override; // Override for the Playing_CustomResources state
     void setLargeImageInfo(std::string& icon, std::string& text) const override; // Override for the Menu_CustomResources state
 
-    std::string getCustomMenuResources() const override; // Menu custom display
-    std::string getCustomResources() const override; // In-game custom display
+    [[nodiscard]] std::string getCustomMenuResources() const override; // Menu custom display
+    [[nodiscard]] std::string getCustomResources() const override; // In-game custom display
 
-protected:
-    std::string createFormattedScore() const override;
+    [[nodiscard]] std::string createFormattedScore() const override; // Score custom calculation
 
-    std::string bgm_playing = ""; // Background music for music room
+private:
+    std::string bgm_playing; // Background music for music room
     int player{ 0 }; // Player selected (Aya or Hatate)
 
     // For score displays
@@ -38,12 +38,11 @@ protected:
     int completedScenesAya{ 0 }; // Number of completed scenes (Aya)
     int combinedPhotoScoreHatate{ 0 }; // Same values, but for Hatate
     int completedScenesHatate{ 0 };
-
     // In-stage photo counts are listed in the game state.
 
     int lastSelectionValue{ 0 }; // Used to store the last menu value. We use it to know if we're in-game or in a replay when the game starts
-private:
-    // Adresses correct for v1.00a
+
+    // Game adresses, correct for v1.00a
     enum address : TouhouAddress {
         // Player select
         PLAYER_SELECT = 0x004B308CL, // 0 is Aya, 1 is Hatate (available in the menu and in-game)
@@ -73,7 +72,7 @@ private:
         GAME_PHOTO_STATS_REQUIRED_PHOTOS_OFFSET = 0x383C, // Number of photos needed to complete the scene
     };
 
-    enum mainMenuStateValues {
+    enum MainMenuStateValues {
         MAIN_MENU = 1,
         MISSION_SELECT = 2,
         REPLAY_SELECT = 3,

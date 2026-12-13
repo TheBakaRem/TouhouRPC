@@ -1,74 +1,40 @@
 #pragma once
+
+#include <cstdint>
 #include <string>
+
 #include "TouhouBase.hpp"
 #include "WindowsUtils.hpp"
 
 
 class Touhou08 : public TouhouBase {
 public:
-    Touhou08(PROCESSENTRY32W const& pe32);
-    ~Touhou08();
+    explicit Touhou08(PROCESSENTRY32W const& pe32);
 
-    // Inherited from TouhouBase
-    int64_t getClientId() const override { return 712068017172905984; };
-    const char* getGameName() const override { return "Touhou 08 - Imperishable Night"; }
+    [[nodiscard]] int64_t getClientId() const override { return 712068017172905984; };
+    [[nodiscard]] std::string getGameName() const override { return "Touhou 08 - Imperishable Night"; }
 
     void readDataFromGameProcess() override;
 
-    // Inherited from TouhouBase
-    std::string getStageName() const override;
-    std::string getMidbossName() const override;
-    std::string getBossName() const override;
-    std::string getSpellCardName() const override;
-    std::string getBGMName() const override;
-
-protected:
-    bool isBoss;
-    int bossStateChange; // how many times isBoss has changed
-    int oldStageFrames; // to compare with stageFrames, >0 -> in-game
-    int spellCardID;
-    int bgm{ 1 }; // correct in music room only
-
-    // Stages in IN are complicated
-    const std::string stageName[9] = { // Cao Minh BIG BRAIN
-        "Stage 1",
-        "Stage 2",
-        "Stage 3",
-        "Stage 4A",
-        "Stage 4B",
-        "Stage 5",
-        "Stage 6A",
-        "Stage 6B",
-        "Extra Stage"
-    };
-
-    // screw stage 5, 6B, extra for having a different midboss than boss
-    const std::string midBossName[9] = {
-        "Wriggle Nightbug",
-        "Mystia Lorelei",
-        "Keine Kamishirasawa",
-        "Reimu Hakurei",
-        "Marisa Kirisame",
-        "Tewi Inaba",
-        "Eirin Yagokoro",
-        "Eirin Yagokoro",
-        "Keine Kamishirasawa"
-    };
-
-    const std::string bossName[9] = {
-        "Wriggle Nightbug",
-        "Mystia Lorelei",
-        "Keine Kamishirasawa",
-        "Reimu Hakurei",
-        "Marisa Kirisame",
-        "Reisen Udongein Inaba",
-        "Eirin Yagokoro",
-        "Kaguya Houraisan",
-        "Fujiwara no Mokou"
-    };
+    [[nodiscard]] std::string getStageName() const override;
+    [[nodiscard]] std::string getMidbossName() const override;
+    [[nodiscard]] std::string getBossName() const override;
+    [[nodiscard]] std::string getSpellCardName() const override;
+    [[nodiscard]] std::string getBGMName() const override;
 
 private:
-    // addresses correct for v1.00d
+    // Is a boss / midboss?
+    bool isBoss{ false };
+    // How many times isBoss has changed
+    int bossStateChange{ 0 };
+    // To compare with stageFrames, >0 -> in-game 
+    int oldStageFrames{ 0 };
+    // Current spell card ID, for use in Spell Card Practice mode
+    int spellCardID{ 0 };
+    // BGM number, correct in music room only 
+    int bgm{ 0 };
+
+    // Game addresses, correct for v1.00d
     enum address : TouhouAddress {
         CHARACTER = 0x0164D0B1, // 2 byte
         DIFFICULTY = 0x0160F538, // 1 byte
@@ -95,10 +61,10 @@ private:
         // when the boss is present in spell practice, bit 8 is set. this is kind of unreliable since it goes away if the boss is killed
         // otherwise, none set
         STAGE_MODE = 0x0164D0B4L,
-        STAGE_MODE_PRACTICE_FLAG = 1,
-        STAGE_MODE_DEMO_FLAG = 2,
-        STAGE_MODE_PAUSE_FLAG = 4,
-        STAGE_MODE_REPLAY_FLAG = 8,
+        STAGE_MODE_PRACTICE_FLAG = 0x0001,
+        STAGE_MODE_DEMO_FLAG = 0x0002,
+        STAGE_MODE_PAUSE_FLAG = 0x0004,
+        STAGE_MODE_REPLAY_FLAG = 0x0008,
         STAGE_MODE_SPELL_PRACTICE_FLAG = 0x4000,
 
         PLAYER_POINTER = 0x0160F510L, // score at offset 00 (int); lives at offset 74 (float); bombs at offset 80 (float); game overs offset 28 (byte)

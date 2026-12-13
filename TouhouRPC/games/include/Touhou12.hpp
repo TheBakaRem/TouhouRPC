@@ -1,30 +1,30 @@
 #pragma once
+
+#include <cstdint>
 #include <string>
+
 #include "TouhouBase.hpp"
 #include "WindowsUtils.hpp"
 
 
 class Touhou12 : public TouhouBase {
 public:
-    Touhou12(PROCESSENTRY32W const& pe32);
-    ~Touhou12();
+    explicit Touhou12(PROCESSENTRY32W const& pe32);
 
-    // Inherited from TouhouBase
-    int64_t getClientId() const override { return 716678778755219508; };
-    const char* getGameName() const override { return "Touhou 12 - Undefined Fantastic Object"; }
+    [[nodiscard]] int64_t getClientId() const override { return 716678778755219508; };
+    [[nodiscard]] std::string getGameName() const override { return "Touhou 12 - Undefined Fantastic Object"; }
 
     void readDataFromGameProcess() override;
 
-    // Inherited from TouhouBase
-    std::string getMidbossName() const override;
-    std::string getBossName() const override;
-    std::string getBGMName() const override;
-
-protected:
-    int bgm{ 1 };
+    [[nodiscard]] std::string getMidbossName() const override;
+    [[nodiscard]] std::string getBossName() const override;
+    [[nodiscard]] std::string getBGMName() const override;
 
 private:
-    // addresses correct for v1.00b
+    // Music number
+    int bgm{ 0 };
+
+    // Game addresses, correct for v1.00b
     enum address : TouhouAddress {
         CHARACTER = 0x004B0C90L,
         SUB_CHARACTER = 0x004B0C94L,

@@ -1,7 +1,11 @@
 #pragma once
 
+// Simplify Windows-related includes.
+// IWYU pragma: begin_exports
 #include <Windows.h>
-#include <memoryapi.h>
+#include <TlHelp32.h>
+// IWYU pragma: end_exports
+
 #include <string>
 #include <cstdint>
 

@@ -1,28 +1,24 @@
 #include "Touhou17.hpp"
 
+#include <regex>
+#include <string>
+
+#include "Enums.hpp"
+#include "TouhouBase.hpp"
+#include "WindowsUtils.hpp"
+
 Touhou17::Touhou17(PROCESSENTRY32W const& pe32) : TouhouBase(pe32) {}
 
-Touhou17::~Touhou17() {}
-
 void Touhou17::readDataFromGameProcess() {
-    char mainMenuState = -1;
-    state.gameState = GameState::Playing;
-    state.stageState = StageState::Stage;
-    gameMode = GAME_MODE_STANDARD;
-
     // The BGM playing will be used to determine a lot of things
-    std::string bgm_playing = ReadProcessMemoryString(processHandle, BGM_STR, 20);
+    const std::string bgm_playing = ReadProcessMemoryString(processHandle, BGM_STR, 20);
 
-    // Check if the game over music is playing.
-    if (bgm_playing == "th128_08.wav") {
-        state.gameState = GameState::GameOver;
+    // Get music number value "YY" from BGM string name "thXX_YY.wav"
+    const std::regex reg(R"((bgm/)?th\d+_(\d+).wav)");
+    std::smatch matches;
+    if (std::regex_search(bgm_playing, matches, reg)) {
+        bgm = std::stoi(matches.str(2));
     }
-
-    // Convert the part after the _ and before the . to int
-    // That way it is possible to switch case the BGM playing
-    bool prefixBGM = bgm_playing[0] == 'b';
-    char bgm_id_str[3]{ bgm_playing[prefixBGM ? 9 : 5], bgm_playing[prefixBGM ? 10 : 6], '\0' };
-    bgm = atoi(bgm_id_str);
 
     difficulty = ReadProcessMemoryInt(processHandle, DIFFICULTY);
     switch (difficulty) {
@@ -37,8 +33,8 @@ void Touhou17::readDataFromGameProcess() {
     // Read stage value
     stage = ReadProcessMemoryInt(processHandle, STAGE);
 
-    TouhouAddress menu_pointer = ReadProcessMemoryInt(processHandle, MENU_POINTER);
-    if (state.gameState == GameState::Playing && menu_pointer) {
+    const TouhouAddress menu_pointer = ReadProcessMemoryInt(processHandle, MENU_POINTER);
+    if (menu_pointer != 0) {
         // The most reliable way of determining our current menu state is through the combination of
         // menu display state and extra flags that get set.
         // This is because of a bug detailed in Touhou14's source file
@@ -69,10 +65,13 @@ void Touhou17::readDataFromGameProcess() {
             23 -> achievements
         */
 
-        int ds = ReadProcessMemoryInt(processHandle, (menu_pointer + 0x18));
-
+        state.gameState = GameState::MainMenu;
+        const int ds = ReadProcessMemoryInt(processHandle, (menu_pointer + 0x18));
         switch (ds) {
-            default: state.mainMenuState = MainMenuState::TitleScreen; break;
+            default:
+                state.mainMenuState = MainMenuState::TitleScreen;
+                break;
+
             case 5:
             case 6:
             case 7:
@@ -82,60 +81,96 @@ void Touhou17::readDataFromGameProcess() {
                     state.mainMenuState = MainMenuState::ExtraStart;
                 }
                 else {
-                    int practiceFlag = ReadProcessMemoryInt(processHandle, PRACTICE_SELECT_FLAG);
+                    const int practiceFlag = ReadProcessMemoryInt(processHandle, PRACTICE_SELECT_FLAG);
                     state.mainMenuState = (practiceFlag != 0) ? MainMenuState::StagePractice : MainMenuState::GameStart;
                 }
                 break;
             }
-            case 8: state.mainMenuState = MainMenuState::StagePractice; break;
+
+            case 8:
+                state.mainMenuState = MainMenuState::StagePractice;
+                break;
+
             case 18:
             case 19:
-            case 20: state.mainMenuState = MainMenuState::SpellPractice; break;
-            case 12: state.mainMenuState = MainMenuState::Replays; break;
+            case 20:
+                state.mainMenuState = MainMenuState::SpellPractice;
+                break;
+
+            case 12:
+                state.mainMenuState = MainMenuState::Replays;
+                break;
+
             case 10:
-            case 11: state.mainMenuState = MainMenuState::PlayerData; break;
-            case 23: state.mainMenuState = MainMenuState::Achievements; break;
-            case 14: state.mainMenuState = MainMenuState::MusicRoom; break;
-            case 3: state.mainMenuState = MainMenuState::Options; break;
-            case 17: state.mainMenuState = MainMenuState::Manual; break;
+            case 11:
+                state.mainMenuState = MainMenuState::PlayerData;
+                break;
+
+            case 23:
+                state.mainMenuState = MainMenuState::Achievements;
+                break;
+
+            case 14:
+                state.mainMenuState = MainMenuState::MusicRoom;
+                break;
+
+            case 3:
+                state.mainMenuState = MainMenuState::Options;
+                break;
+
+            case 17:
+                state.mainMenuState = MainMenuState::Manual;
+                break;
         }
 
-        mainMenuState = 0;
         state.gameState = GameState::MainMenu;
     }
+    else {
+        // In-game and splash title screen
+        state.gameState = GameState::Playing;
+        state.stageState = StageState::Stage;
 
-    if (state.gameState == GameState::Playing) {
         // Note that ZUN's naming for the BGM file names is not very consistent
         switch (bgm) {
+            // Splash title screen
             case 0:
             case 1:
-                mainMenuState = 0;
                 state.mainMenuState = MainMenuState::TitleScreen;
                 state.gameState = GameState::MainMenu;
                 break;
-            case 15: // ending
+
+            // Ending
+            case 15:
                 state.gameState = GameState::Ending;
                 break;
-            case 16: // staff roll
+
+            // Staff roll
+            case 16:
                 state.gameState = GameState::StaffRoll;
                 break;
+
+            // In-game
             default:
                 break;
         }
     }
+    
+    // Check if the game over music is playing.
+    if (bgm_playing == "th128_08.wav") {
+        state.gameState = GameState::GameOver;
+    }
 
-    if (state.stageState == StageState::Stage) {
+    if (state.gameState == GameState::Playing) {
         // Enemy state object
         // This object holds various information about general ecl state.
-        // Offset 44h in this structure is used to indicate the main boss enemy
+        // Offset 0x44 in this structure is used to indicate the main boss enemy
         // If it's 0 there is no main boss, 1 then there is, except stage 6 where it's 1 in the section leading up to Mayumi too, and cuts to 0 before she's even been beaten!
-        // Offset 48h is some kind of enemy ID, which isn't consistent between runs except is always 0 when there's no boss, and non-zero when there is.
-        // Unlike 44h this holds true for stage 6 too.
+        // Offset 0x48 is some kind of enemy ID, which isn't consistent between runs except is always 0 when there's no boss, and non-zero when there is.
+        // Unlike 0x44 this holds true for stage 6 too.
         // Neither of these differentiate between midbosses and bosses.
-        TouhouAddress enemy_state_ptr = ReadProcessMemoryInt(processHandle, ENEMY_STATE_POINTER);
-        if (enemy_state_ptr) {
-            int enemyID = ReadProcessMemoryInt(processHandle, (enemy_state_ptr + 0x48));
-
+        const TouhouAddress enemy_state_ptr = ReadProcessMemoryInt(processHandle, ENEMY_STATE_POINTER);
+        if (enemy_state_ptr != 0) {
+            const int enemyID = ReadProcessMemoryInt(processHandle, (enemy_state_ptr + 0x48));
             if (enemyID > 0) {
                 // Since music only kicks in a little bit after the boss appears, until that happens we'll be showing the midboss by accident.
                 // ... not that it's an issue except for stage 6 and EX, since otherwise all the bosses are also the midbosses.
@@ -147,7 +182,7 @@ void Touhou17::readDataFromGameProcess() {
                 // 41 -> pre-keiki appearance conversation
                 // 43 -> boss
                 // 81 -> post-boss
-                int stageState = ReadProcessMemoryInt(processHandle, STAGE_STATE);
+                const int stageState = ReadProcessMemoryInt(processHandle, STAGE_STATE);
                 if (stageState == 0) {
                     state.stageState = StageState::Midboss;
                 }
@@ -169,7 +204,7 @@ void Touhou17::readDataFromGameProcess() {
         case 2: state.character = Character::Youmu; break;
     }
 
-    int subCharacter = ReadProcessMemoryInt(processHandle, SUB_CHARACTER);
+    const int subCharacter = ReadProcessMemoryInt(processHandle, SUB_CHARACTER);
     switch (subCharacter) {
         default:
         case 0: state.subCharacter = SubCharacter::Wolf; break;
@@ -186,11 +221,11 @@ void Touhou17::readDataFromGameProcess() {
     // Read game mode
     gameMode = static_cast<GameMode>(ReadProcessMemoryInt(processHandle, GAME_MODE));
     switch (gameMode) {
-        case GAME_MODE_STANDARD: break; // could be main menu or playing, no need to overwrite anything
-        case GAME_MODE_REPLAY: state.gameState = GameState::WatchingReplay; break;
-        case GAME_MODE_CLEAR: state.gameState = GameState::StaffRoll; break;
-        case GAME_MODE_PRACTICE: state.gameState = GameState::StagePractice; break;
-        case GAME_MODE_SPELLPRACTICE: state.gameState = GameState::SpellPractice; break;
+        case GameMode::GAME_MODE_STANDARD: break; // could be main menu or playing, no need to overwrite anything
+        case GameMode::GAME_MODE_REPLAY: state.gameState = GameState::WatchingReplay; break;
+        case GameMode::GAME_MODE_CLEAR: state.gameState = GameState::StaffRoll; break;
+        case GameMode::GAME_MODE_PRACTICE: state.gameState = GameState::StagePractice; break;
+        case GameMode::GAME_MODE_SPELLPRACTICE: state.gameState = GameState::SpellPractice; break;
     }
 }
 
@@ -221,9 +256,9 @@ std::string Touhou17::getBossName() const {
 }
 
 std::string Touhou17::getSpellCardName() const {
-    return th17_spellCardName[spellCardID];
+    return th17_spellCardName.at(spellCardID);
 }
 
 std::string Touhou17::getBGMName() const {
-    return th17_musicNames[bgm];
+    return th17_musicNames.at(bgm);
 }

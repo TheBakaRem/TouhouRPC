@@ -1,6 +1,13 @@
 #include "TouhouBase.hpp"
 
-// StateData
+#include <Windows.h>
+#include <format>
+#include <string>
+#include <TlHelp32.h>
+
+#include "Enums.hpp"
+#include "Log.hpp"
+
 void StateData::updateImportantData(StateData const& b) {
     gameState = b.gameState;
     stageState = b.stageState;
@@ -33,9 +40,9 @@ bool StateData::isImportantDataEqual(StateData const& b) const {
 }
 
 // TouhouBase
-TouhouBase::TouhouBase(PROCESSENTRY32W const& pe32) {
+TouhouBase::TouhouBase(PROCESSENTRY32W const& pe32)
+: processHandle(OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, pe32.th32ProcessID)) {
     // Process opening
-    processHandle = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, pe32.th32ProcessID);
     if (processHandle != nullptr) {
         Log::debug("PID {}: Read access granted!", pe32.th32ProcessID);
         linkedToProcess = true;
@@ -47,139 +54,140 @@ TouhouBase::TouhouBase(PROCESSENTRY32W const& pe32) {
 }
 
 TouhouBase::~TouhouBase() {
-    CloseHandle(processHandle);
+    if (processHandle != nullptr) {
+        CloseHandle(processHandle);
+    }
 }
 
 bool TouhouBase::isStillRunning() const {
-    DWORD running;
-    return GetExitCodeProcess(processHandle, &running) && running == STILL_ACTIVE;
+    DWORD running{ 0 };
+    return (GetExitCodeProcess(processHandle, &running) != 0) && running == STILL_ACTIVE;
 }
 
 std::string TouhouBase::getStageName() const {
+    // Main games without multiple routes run on 6 stages + 1 extra.
     if (stage <= 6) {
         std::string name = "Stage ";
         name.append(std::to_string(stage));
         return name;
     }
-    else {
-        return "Extra Stage";
-    }
+    return "Extra Stage";
 }
 
 bool TouhouBase::stateHasChangedSinceLastCheck() {
-    bool changed = prevStage != stage || !prevState.isImportantDataEqual(state);
+    const bool changed = prevStage != stage || !prevState.isImportantDataEqual(state);
     prevStage = stage;
     prevState.updateImportantData(state);
     return changed;
 }
 
-void TouhouBase::setGameName(std::string& name) const {
+void TouhouBase::setGameDetailsInfo(std::string& details) const {
     switch (state.gameState) {
         case GameState::MainMenu:
         {
             switch (state.mainMenuState) {
-                case MainMenuState::TitleScreen: name = "On the title screen"; break;
+                case MainMenuState::TitleScreen: details = "On the title screen"; break;
                 case MainMenuState::GameStart:
-                case MainMenuState::GameStart_Custom: name = "Preparing to play"; break;
-                case MainMenuState::ExtraStart: name = "Preparing to play Extra"; break;
-                case MainMenuState::StagePractice: name = "Selecting a stage to practice"; break;
-                case MainMenuState::SpellPractice: name = "Selecting a spell to practice"; break;
-                case MainMenuState::Replays: name = "Selecting a replay"; break;
-                case MainMenuState::PlayerData: name = "Viewing player data"; break;
-                case MainMenuState::Achievements: name = "Viewing achievements"; break;
-                case MainMenuState::AbilityCards: name = "Viewing ability cards"; break;
-                case MainMenuState::MusicRoom: name = "In the music room:"; break; // game info will specify track.
-                case MainMenuState::Options: name = "Changing options"; break;
-                case MainMenuState::Manual: name = "Viewing the manual"; break;
+                case MainMenuState::GameStart_Custom: details = "Preparing to play"; break;
+                case MainMenuState::ExtraStart: details = "Preparing to play Extra"; break;
+                case MainMenuState::StagePractice: details = "Selecting a stage to practice"; break;
+                case MainMenuState::SpellPractice: details = "Selecting a spell to practice"; break;
+                case MainMenuState::Replays: details = "Selecting a replay"; break;
+                case MainMenuState::PlayerData: details = "Viewing player data"; break;
+                case MainMenuState::Achievements: details = "Viewing achievements"; break;
+                case MainMenuState::AbilityCards: details = "Viewing ability cards"; break;
+                case MainMenuState::MusicRoom: details = "In the music room:"; break; // game info will specify track.
+                case MainMenuState::Options: details = "Changing options"; break;
+                case MainMenuState::Manual: details = "Viewing the manual"; break;
             }
             break;
         }
 
         case GameState::GameOver:
         {
-            name = "Game over";
+            details = "Game over";
             break;
         }
 
         case GameState::Completed:
         {
             // Scene-based games: Completion of a scene
-            name = getStageName();
-            name.append(" completed!");
+            details = getStageName();
+            details.append(" completed!");
             break;
         }
 
         case GameState::Fail:
         {
             // Scene-based games: Failing completion of a scene
-            name = getStageName();
-            name.append(" failed...");
+            details = getStageName();
+            details.append(" failed...");
             break;
         }
 
         case GameState::Ending:
         case GameState::StaffRoll:
         {
-            name = "Cleared with ";
-            name.append(createFormattedScore());
-            name.append(" points");
+            details = "Cleared with ";
+            details.append(createFormattedScore());
+            details.append(" points");
             break;
         }
 
         case GameState::SpellPractice:
         {
-            name = "Practicing a spell:"; // game info will specify spell.
+            details = "Practicing a spell:"; // game info will specify spell.
             break;
         }
 
         case GameState::WatchingReplay:
         {
-            name = "Watching a replay";
+            details = "Watching a replay";
             break;
         }
 
         case GameState::StagePractice:
         {
-            name = "Practicing ";
-            name.append(getStageName());
+            details = "Practicing ";
+            details.append(getStageName());
             break;
         }
         case GameState::Playing:
         {
-            name.append(getStageName());
+            details.append(getStageName());
 
             // normal play shows resources or score
-            name.append(" - (");
+            details.append(" - (");
             if (showScoreInsteadOfResources) {
-                name.append(createFormattedScore());
+                details.append(createFormattedScore());
             }
             else {
-                name.append(std::to_string(state.lives));
-                name.append("/");
-                name.append(std::to_string(state.bombs));
+                details.append(std::to_string(state.lives));
+                details.append("/");
+                details.append(std::to_string(state.bombs));
             }
-            name.append(")");
+            details.append(")");
             break;
         }
         case GameState::Playing_CustomResources:
         {
-            name.append(getStageName());
+            details.append(getStageName());
 
             // normal play shows resources or score
-            name.append(" - (");
+            details.append(" - (");
             if (showScoreInsteadOfResources) {
-                name.append(createFormattedScore());
+                details.append(createFormattedScore());
             }
             else {
-                name.append(getCustomResources());
+                details.append(getCustomResources());
             }
-            name.append(")");
+            details.append(")");
             break;
         }
     }
 }
 
-void TouhouBase::setGameInfo(std::string& info) const {
+void TouhouBase::setGameStateInfo(std::string& info) const {
     switch (state.gameState) {
         case GameState::MainMenu:
         {
@@ -386,6 +394,13 @@ void TouhouBase::setLargeImageInfo(std::string& icon, std::string& text) const {
             break;
         }
 
+        // DS
+        case Character::Hatate:
+        {
+            icon.append("hatate"), text.append("Hatate");
+            break;
+        }
+
         // ISC
         case Character::Seija:
         {
@@ -515,7 +530,7 @@ void TouhouBase::setLargeImageInfo(std::string& icon, std::string& text) const {
 
 void TouhouBase::setSmallImageInfo(std::string& icon, std::string& text) const {
     icon.clear(), text.clear();
-    if (shouldShowCoverIcon()) return;
+    if (shouldShowCoverIcon()) { return; }
 
     text = "Difficulty: ";
     switch (state.difficulty) {
@@ -573,10 +588,11 @@ bool TouhouBase::shouldShowCoverIcon() const {
         ;
 }
 
-std::string TouhouBase::formatScore(int score) const {
-    return std::format("{:L}", score);
+std::string TouhouBase::createFormattedScore() const {
+    // Generic score is always a multiple of 10
+    return formatScore((state.score * 10) + state.gameOvers);
 }
 
-std::string TouhouBase::createFormattedScore() const {
-    return formatScore((state.score * 10) + state.gameOvers);
+std::string formatScore(int score) {
+    return std::format("{:L}", score);
 }

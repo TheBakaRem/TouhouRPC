@@ -5,6 +5,7 @@
 #include <map>
 #include <stdexcept>
 #include <string>
+
 #include "Log.hpp"
 
 namespace Config {

@@ -1,26 +1,23 @@
 #include "Touhou08.hpp"
 
+#include <string>
 
-Touhou08::Touhou08(PROCESSENTRY32W const& pe32) : TouhouBase(pe32) {
-    isBoss = 0;
-    bossStateChange = 0;
-    oldStageFrames = 0;
-    spellCardID = 0;
-}
+#include "TouhouBase.hpp"
+#include "WindowsUtils.hpp"
 
-Touhou08::~Touhou08() {}
+
+Touhou08::Touhou08(PROCESSENTRY32W const& pe32) : TouhouBase(pe32) {}
 
 void Touhou08::readDataFromGameProcess() {
-    bool oldIsBoss;
-    int oldStage; // to reset bossStateChange
-    state.gameState = GameState::Playing;
-    state.stageState = StageState::Stage;
-    state.mainMenuState = MainMenuState::TitleScreen;
+    // To reset bossStateChange
+    bool oldIsBoss{ false };
+    int oldStage{ 0 };
 
     // PLAYER
     character = ReadProcessMemoryInt(processHandle, CHARACTER, 2);
     state.subCharacter = (character <= 3) ? SubCharacter::Team : SubCharacter::Solo;
     switch (character) {
+        default:
         case 0: state.character = Character::Border; break;
         case 1: state.character = Character::Magic; break;
         case 2: state.character = Character::Scarlet; break;
@@ -62,22 +59,23 @@ void Touhou08::readDataFromGameProcess() {
 
     // BOSS
     oldIsBoss = isBoss;
-    isBoss = ReadProcessMemoryInt(processHandle, BOSS_APPEARANCE, 1);
+    isBoss = (ReadProcessMemoryInt(processHandle, BOSS_APPEARANCE, 1) != 0);
     if (oldIsBoss != isBoss) {
         bossStateChange++;
     }
 
-    int menuMode = ReadProcessMemoryInt(processHandle, MENU_MODE);
     // menu mode being 2 implies we're in-game
+    const int menuMode = ReadProcessMemoryInt(processHandle, MENU_MODE);
 
-    int stageMode = ReadProcessMemoryInt(processHandle, STAGE_MODE);
+    // stage mode defines what type of mode we're playing
+    const unsigned int stageMode = ReadProcessMemoryInt(processHandle, STAGE_MODE);
 
     // SPELL_CARD_ID
-    if (stageMode & STAGE_MODE_SPELL_PRACTICE_FLAG) {
+    if ((stageMode & STAGE_MODE_SPELL_PRACTICE_FLAG) != 0) {
         spellCardID = ReadProcessMemoryInt(processHandle, SPELLPRAC_CARD_ID, 2);
     }
     else {
-        spellCardID = ReadProcessMemoryInt(processHandle, SPELL_CARD_ID);;
+        spellCardID = ReadProcessMemoryInt(processHandle, SPELL_CARD_ID);
     }
 
     if (menuMode != 2 || (stageMode & STAGE_MODE_DEMO_FLAG) != 0) {
@@ -85,14 +83,24 @@ void Touhou08::readDataFromGameProcess() {
 
         switch (menuMode) {
             default:
-            case 1: state.mainMenuState = MainMenuState::TitleScreen; break;
-            case 5: state.mainMenuState = MainMenuState::PlayerData; break;
-            case 8: state.mainMenuState = MainMenuState::MusicRoom; break;
+            case 1:
+                state.mainMenuState = MainMenuState::TitleScreen;
+                break;
+            case 5:
+                state.mainMenuState = MainMenuState::PlayerData;
+                break;
+            case 8:
+                state.mainMenuState = MainMenuState::MusicRoom;
+                break;
         }
 
         if (state.mainMenuState == MainMenuState::MusicRoom) {
             bgm = ReadProcessMemoryInt(processHandle, MUSIC_ROOM_TRACK);
         }
+    }
+    else {
+        state.gameState = GameState::Playing;
+        state.stageState = StageState::Stage;
     }
 
     if (state.gameState == GameState::Playing) {
@@ -127,8 +135,8 @@ void Touhou08::readDataFromGameProcess() {
     }
 
     // Read current game progress
-    int player_pointer = ReadProcessMemoryInt(processHandle, PLAYER_POINTER);
-    if (player_pointer) {
+    const TouhouAddress player_pointer = ReadProcessMemoryInt(processHandle, PLAYER_POINTER);
+    if (player_pointer != 0) {
         // Behold zungramming: Lives and bombs are actually floats in memory.
         state.lives = static_cast<int>(ReadProcessMemoryFloat(processHandle, (player_pointer + 0x74)));
         state.bombs = static_cast<int>(ReadProcessMemoryFloat(processHandle, (player_pointer + 0x80)));
@@ -138,21 +146,56 @@ void Touhou08::readDataFromGameProcess() {
 }
 
 std::string Touhou08::getStageName() const {
-    return stageName[stage];
+    // Stage number is 0-indexed in this game for some reason
+    // TODO: Verify this still works
+    switch (stage) {
+        case 0: return "Stage 1";
+        case 1: return "Stage 2";
+        case 2: return "Stage 3";
+        case 3: return "Stage 4A";
+        case 4: return "Stage 4B";
+        case 5: return "Stage 5";
+        case 6: return "Stage 6A";
+        case 7: return "Stage 6B";
+        case 8: return "Extra Stage";
+        default: return "";
+    };
 }
 
 std::string Touhou08::getMidbossName() const {
-    return midBossName[stage];
+    switch (stage) {
+        case 0: return "Wriggle Nightbug";
+        case 1: return "Mystia Lorelei";
+        case 2: return "Keine Kamishirasawa";
+        case 3: return "Reimu Hakurei";
+        case 4: return "Marisa Kirisame";
+        case 5: return "Tewi Inaba";
+        case 6:
+        case 7: return "Eirin Yagokoro";
+        case 8: return "Keine Kamishirasawa";
+        default: return "";
+    };
 }
 
 std::string Touhou08::getBossName() const {
-    return bossName[stage];
+    switch (stage) {
+        case 0: return "Wriggle Nightbug";
+        case 1: return "Mystia Lorelei";
+        case 2: return "Keine Kamishirasawa";
+        case 3: return "Reimu Hakurei";
+        case 4: return "Marisa Kirisame";
+        case 5: return "Reisen Udongein Inaba";
+        case 6: return "Eirin Yagokoro";
+        case 7: return "Kaguya Houraisan";
+        case 8: return "Fujiwara no Mokou";
+        default: return "";
+    };
 }
 
 std::string Touhou08::getSpellCardName() const {
-    return th08_spellCardName[spellCardID];
+    return th08_spellCardName.at(spellCardID);
 }
 
 std::string Touhou08::getBGMName() const {
-    return th08_musicNames[bgm];
+    return th08_musicNames.at(bgm);
 }

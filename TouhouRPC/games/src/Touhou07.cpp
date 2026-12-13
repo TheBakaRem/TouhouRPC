@@ -1,9 +1,12 @@
 ﻿#include "Touhou07.hpp"
 
+#include <string>
+
+#include "Enums.hpp"
+#include "TouhouBase.hpp"
+#include "WindowsUtils.hpp"
 
 Touhou07::Touhou07(PROCESSENTRY32W const& pe32) : TouhouBase(pe32) {}
-
-Touhou07::~Touhou07() {}
 
 void Touhou07::readDataFromGameProcess() {
     // TODO
@@ -12,32 +15,44 @@ void Touhou07::readDataFromGameProcess() {
     // need a way to know if we've game over'd, are watching the credits, or watching the staff roll
     // since these are minor and PCB's data is laid out in a pretty hellish way, tempted to just leave it
 
-    // Reset mainMenuState, bgm will tell us if we're in the menu
-    int mainMenuState = -1;
-    state.gameState = GameState::Playing;
-    state.stageState = StageState::Stage;
-
-    // this is 0 only if we're not playing currently
-    int inGameFlagB = ReadProcessMemoryInt(processHandle, IN_GAME_FLAG_B);
-    int stageMode = ReadProcessMemoryInt(processHandle, STAGE_MODE, 1);
+    // "Flag" used to check if we're in-game. This is 0 only if we're not playing currently
+    const int inGameFlagB = ReadProcessMemoryInt(processHandle, IN_GAME_FLAG_B);
+    
+    // Flags values for stage mode (playing, demo, pause, replay).
+    const unsigned int stageMode = ReadProcessMemoryInt(processHandle, STAGE_MODE, 1);
 
     if (inGameFlagB == 0 || (stageMode & STAGE_MODE_DEMO_FLAG) != 0) {
         state.gameState = GameState::MainMenu;
 
-        int menu_pointer = ReadProcessMemoryInt(processHandle, MENU_POINTER);
-        if (menu_pointer) {
+        const TouhouAddress menu_pointer = ReadProcessMemoryInt(processHandle, MENU_POINTER);
+        if (menu_pointer != 0) {
             // this menu state seems to be all over the place. might be tied to background image being displayed
-            mainMenuState = ReadProcessMemoryInt(processHandle, (menu_pointer + 0x0C));
+
+            const int mainMenuState = ReadProcessMemoryInt(processHandle, (menu_pointer + 0x0C));
 
             switch (mainMenuState) {
+                // Main title screen
                 default:
-                case 130: state.mainMenuState = MainMenuState::TitleScreen; break;
-                case 47: state.mainMenuState = MainMenuState::PlayerData; break;
-                case 35: state.mainMenuState = MainMenuState::MusicRoom; break;
+                case 130:
+                    state.mainMenuState = MainMenuState::TitleScreen;
+                    break;
 
+                // Player data
+                case 47:
+                    state.mainMenuState = MainMenuState::PlayerData;
+                    break;
+
+                // Music room
+                case 35:
+                    state.mainMenuState = MainMenuState::MusicRoom;
+                    bgm = ReadProcessMemoryInt(processHandle, MUSIC_ROOM_TRACK);
+                    break;
+
+                // Others
                 case 129:
                 {
-                    // 129 is anything other than the above special cases. we can distinguish them a little. todo: figure out how to distinguish the rest
+                    // 129 is anything other than the above special cases. we can distinguish them a little.
+                    // TODO: figure out how to distinguish the rest
                     if ((stageMode & STAGE_MODE_PRACTICE_FLAG) != 0) {
                         state.mainMenuState = MainMenuState::StagePractice;
                     }
@@ -48,14 +63,16 @@ void Touhou07::readDataFromGameProcess() {
                 }
             }
         }
-
-        if (state.mainMenuState == MainMenuState::MusicRoom) {
-            bgm = ReadProcessMemoryInt(processHandle, MUSIC_ROOM_TRACK);
-        }
+    }
+    else {
+        state.gameState = GameState::Playing;
+        state.stageState = StageState::Stage;
     }
 
+    // Stage
     stage = ReadProcessMemoryInt(processHandle, STAGE);
     if (state.gameState == GameState::Playing) {
+        // Check in-game stage mode flags
         if ((stageMode & STAGE_MODE_PRACTICE_FLAG) != 0) {
             state.gameState = GameState::StagePractice;
         }
@@ -63,22 +80,23 @@ void Touhou07::readDataFromGameProcess() {
             state.gameState = GameState::WatchingReplay;
         }
 
-        int bossFlag = ReadProcessMemoryInt(processHandle, BOSS_FLAG);
+        // Check for boss and midboss stage states
+        const int bossFlag = ReadProcessMemoryInt(processHandle, BOSS_FLAG);
         if (bossFlag == 1) {
             // fighting either a boss or a midboss, check which it is
-            int midBossFlag = ReadProcessMemoryInt(processHandle, IS_MAIN_BOSS, 1);
+            const int midBossFlag = ReadProcessMemoryInt(processHandle, IS_MAIN_BOSS, 1);
             state.stageState = (midBossFlag == 3) ? StageState::Boss : StageState::Midboss;
             if (stage == 6) {
-                // For some reason stage 6 youmu also has flag == 3 so let's take a guess based on frame counter
+                // For some reason stage 6 youmu also has flag == 3 so let's take a guess based on stage frame counter
                 // from testing, 5200 seems a reasonable cutoff
-                int frameCounter = ReadProcessMemoryInt(processHandle, FRAME_COUNTER);
+                const int frameCounter = ReadProcessMemoryInt(processHandle, STAGE_FRAME_COUNTER);
                 state.stageState = (frameCounter < 5200) ? StageState::Midboss : StageState::Boss;
             }
         }
     }
 
     // Read character and difficulty info
-    int chara = ReadProcessMemoryInt(processHandle, CHARACTER, 1);
+    const int chara = ReadProcessMemoryInt(processHandle, CHARACTER, 1);
     switch (chara) {
         default:
         case 0: state.character = Character::Reimu; break;
@@ -86,7 +104,7 @@ void Touhou07::readDataFromGameProcess() {
         case 2: state.character = Character::Sakuya; break;
     }
 
-    int charaSub = ReadProcessMemoryInt(processHandle, SUB_CHARACTER, 1);
+    const int charaSub = ReadProcessMemoryInt(processHandle, SUB_CHARACTER, 1);
     switch (charaSub) {
         default:
         case 0: state.subCharacter = SubCharacter::A; break;
@@ -105,8 +123,8 @@ void Touhou07::readDataFromGameProcess() {
     }
 
     // Read current game progress
-    int player_pointer = ReadProcessMemoryInt(processHandle, PLAYER_POINTER);
-    if (player_pointer) {
+    const TouhouAddress player_pointer = ReadProcessMemoryInt(processHandle, PLAYER_POINTER);
+    if (player_pointer != 0) {
         // Behold zungramming: Lives and bombs are actually floats in memory.
         state.lives = static_cast<int>(ReadProcessMemoryFloat(processHandle, (player_pointer + 0x5C)));
         state.bombs = static_cast<int>(ReadProcessMemoryFloat(processHandle, (player_pointer + 0x68)));
@@ -119,9 +137,7 @@ std::string Touhou07::getStageName() const {
     if (stage <= 7) {
         return TouhouBase::getStageName();
     }
-    else {
-        return "Phantasm Stage";
-    }
+    return "Phantasm Stage";
 }
 
 std::string Touhou07::getMidbossName() const {
@@ -153,5 +169,5 @@ std::string Touhou07::getBossName() const {
 }
 
 std::string Touhou07::getBGMName() const {
-    return th07_musicNames[bgm];
+    return th07_musicNames.at(bgm);
 }

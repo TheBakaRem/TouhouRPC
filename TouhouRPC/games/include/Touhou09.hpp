@@ -1,41 +1,43 @@
 #pragma once
+
+#include <cstdint>
 #include <string>
+
 #include "TouhouBase.hpp"
 #include "WindowsUtils.hpp"
 
 
-enum class GameModePoFV {
-    Normal,
-    Match,
+enum class GameModePoFV : std::uint8_t {
+    Normal,    // 1P Story mode
+    Match,     // Versus mode (either Human v CPU or Human v Human)
     MatchAsP2, // Shikigami v Human
 };
 
 class Touhou09 : public TouhouBase {
 public:
-    Touhou09(PROCESSENTRY32W const& pe32);
-    ~Touhou09();
+    explicit Touhou09(PROCESSENTRY32W const& pe32);
 
-    // Inherited from TouhouBase
-    int64_t getClientId() const override { return 717460728990139023; };
-    const char* getGameName() const override { return "Touhou 09 - Phantasmagoria of Flower View"; }
+    [[nodiscard]] int64_t getClientId() const override { return 717460728990139023; };
+    [[nodiscard]] std::string getGameName() const override { return "Touhou 09 - Phantasmagoria of Flower View"; }
 
     void readDataFromGameProcess() override;
 
-    void setGameName(std::string& name) const override;
-    void setGameInfo(std::string& info) const override;
+    void setGameDetailsInfo(std::string& details) const override;
+    void setGameStateInfo(std::string& info) const override;
 
-    // Inherited from TouhouBase
-    std::string getMidbossName() const override { return notSupported; }
-    std::string getBossName() const override { return notSupported; }
-    std::string getStageName() const override;
-    std::string getBGMName() const override;
+    [[nodiscard]] std::string getMidbossName() const override { return notSupported; }
+    [[nodiscard]] std::string getBossName() const override { return notSupported; }
+    [[nodiscard]] std::string getStageName() const override;
+    [[nodiscard]] std::string getBGMName() const override;
 
-    std::string getCharacterName(int character) const;
-
-protected:
+private:
+    // Current game mode
     GameModePoFV gameMode{ GameModePoFV::Normal };
-    int bgm{ 0 }; // correct in music room only
+    // BGM number, correct in music room only
+    int bgm{ 0 };
+    // Selected stage
     int location{ 0 };
+    // Round number
     int roundNum{ 0 };
 
     struct PlayerData {
@@ -52,8 +54,7 @@ protected:
     PlayerData p1;
     PlayerData p2;
 
-private:
-    // addresses correct for v1.50a
+    // Game addresses, correct for v1.50a
     enum address : TouhouAddress {
         // Menus
         MENU_MODE = 0x004A6A5CL, // 1 byte

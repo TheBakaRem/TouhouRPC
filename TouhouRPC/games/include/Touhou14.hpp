@@ -1,32 +1,36 @@
 #pragma once
+
+#include <cstdint>
 #include <string>
+
 #include "TouhouBase.hpp"
 #include "WindowsUtils.hpp"
 
 class Touhou14 : public TouhouBase {
 public:
-    Touhou14(PROCESSENTRY32W const& pe32);
-    ~Touhou14();
+    explicit Touhou14(PROCESSENTRY32W const& pe32);
 
-    // Inherited from TouhouBase
-    int64_t getClientId() const override { return 709074475789844602; };
-    const char* getGameName() const override { return "Touhou 14 - Double Dealing Character"; }
+    [[nodiscard]] int64_t getClientId() const override { return 709074475789844602; };
+    [[nodiscard]] std::string getGameName() const override { return "Touhou 14 - Double Dealing Character"; }
 
     void readDataFromGameProcess() override;
 
-    // Inherited from TouhouBase
-    std::string getMidbossName() const override;
-    std::string getBossName() const override;
-    std::string getSpellCardName() const override;
-    std::string getBGMName() const override;
-
-protected:
-    int spellCardID{ -1 };
-    GameMode gameMode{ GAME_MODE_STANDARD };
-    int bgm{ 1 };
+    [[nodiscard]] std::string getMidbossName() const override;
+    [[nodiscard]] std::string getBossName() const override;
+    [[nodiscard]] std::string getSpellCardName() const override;
+    [[nodiscard]] std::string getBGMName() const override;
 
 private:
-    // addresses correct for v1.00b
+    // Selected Spell Card in practice mode
+    int spellCardID{ 0 };
+
+    // Game mode
+    GameMode gameMode{ GameMode::GAME_MODE_STANDARD };
+
+    // Music number
+    int bgm{ 0 };
+
+    // Game addresses, correct for v1.00b
     enum address : TouhouAddress {
         MENU_POINTER = 0x004DB6A4L, // offsets and data detailed in code
         CHARACTER = 0x004F5828L, // the menu also remembers last chosen at 0x004DB6ACL

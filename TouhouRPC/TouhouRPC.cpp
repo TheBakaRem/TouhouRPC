@@ -26,7 +26,6 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
-#include <Windows.h>
 
 #include "Config.hpp"
 #include "discord.h"
@@ -75,11 +74,11 @@ namespace {
             const bool stateHasChanged{ touhouGame->stateHasChangedSinceLastCheck() };
 
             // Get data from Touhou class
-            std::string gameName;
-            touhouGame->setGameName(gameName);
+            std::string gameDetails;
+            touhouGame->setGameDetailsInfo(gameDetails);
 
             std::string gameInfo;
-            touhouGame->setGameInfo(gameInfo);
+            touhouGame->setGameStateInfo(gameInfo);
 
             std::string largeImageIcon;
             std::string largeImageText;
@@ -90,7 +89,7 @@ namespace {
             touhouGame->setSmallImageInfo(smallImageIcon, smallImageText);
 
             // Update RPC data, always needs to run
-            discord.setActivityDetails(gameName, gameInfo, largeImageIcon, largeImageText, smallImageIcon, smallImageText);
+            discord.setActivityDetails(gameDetails, gameInfo, largeImageIcon, largeImageText, smallImageIcon, smallImageText);
 
             return stateHasChanged;
         }

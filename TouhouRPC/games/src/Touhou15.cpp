@@ -1,28 +1,24 @@
 #include "Touhou15.hpp"
 
+#include <regex>
+#include <string>
+
+#include "Enums.hpp"
+#include "TouhouBase.hpp"
+#include "WindowsUtils.hpp"
+
 Touhou15::Touhou15(PROCESSENTRY32W const& pe32) : TouhouBase(pe32) {}
 
-Touhou15::~Touhou15() {}
-
 void Touhou15::readDataFromGameProcess() {
-    char mainMenuState = -1;
-    state.gameState = GameState::Playing;
-    state.stageState = StageState::Stage;
-    gameMode = GAME_MODE_STANDARD;
-
     // The BGM playing will be used to determine a lot of things
-    std::string bgm_playing = ReadProcessMemoryString(processHandle, BGM_STR, 20);
+    const std::string bgm_playing = ReadProcessMemoryString(processHandle, BGM_STR, 20);
 
-    // Check if the game over music is playing.
-    if (bgm_playing == "th128_08.wav") {
-        state.gameState = GameState::GameOver;
+    // Get music number value "YY" from BGM string name "thXX_YY.wav"
+    const std::regex reg(R"((bgm/)?th\d+_(\d+).wav)");
+    std::smatch matches;
+    if (std::regex_search(bgm_playing, matches, reg)) {
+        bgm = std::stoi(matches.str(2));
     }
-
-    // Convert the part after the _ and before the . to int
-    // That way it is possible to switch case the BGM playing
-    bool prefixBGM = bgm_playing[0] == 'b';
-    char bgm_id_str[3]{ bgm_playing[prefixBGM ? 9 : 5], bgm_playing[prefixBGM ? 10 : 6], '\0' };
-    bgm = atoi(bgm_id_str);
 
     // Character
     character = ReadProcessMemoryInt(processHandle, CHARACTER);
@@ -38,7 +34,7 @@ void Touhou15::readDataFromGameProcess() {
     stage = ReadProcessMemoryInt(processHandle, STAGE);
 
     // Game type
-    gameType = static_cast<GameType>(ReadProcessMemoryInt(processHandle, GAME_TYPE));
+    gameType = static_cast<GameTypeLoLK>(ReadProcessMemoryInt(processHandle, GAME_TYPE));
 
     // Difficulty
     difficulty = ReadProcessMemoryInt(processHandle, DIFFICULTY);
@@ -64,8 +60,8 @@ void Touhou15::readDataFromGameProcess() {
     chapterRetryCount = ReadProcessMemoryInt(processHandle, CHAPTER_RETRY_COUNT);
 
     // Menu state
-    TouhouAddress menu_pointer = ReadProcessMemoryInt(processHandle, MENU_POINTER); // Get menu class address
-    if (state.gameState == GameState::Playing && menu_pointer) {
+    const TouhouAddress menu_pointer = ReadProcessMemoryInt(processHandle, MENU_POINTER); // Get menu class address
+    if (menu_pointer != 0) {
         // The most reliable way of determining our current menu state is through the combination of
         // menu display state and extra flags that get set.
         // This is because of a bug detailed in Touhou14's source file
@@ -91,10 +87,13 @@ void Touhou15::readDataFromGameProcess() {
             11 -> replay stage select
         */
 
-        int ds = ReadProcessMemoryInt(processHandle, (menu_pointer + 0x18));
-
+        state.gameState = GameState::MainMenu;
+        const int ds = ReadProcessMemoryInt(processHandle, (menu_pointer + 0x18));
         switch (ds) {
-            default: state.mainMenuState = MainMenuState::TitleScreen; break;
+            default:
+                state.mainMenuState = MainMenuState::TitleScreen;
+                break;
+
             case 5:
             case 6:
             case 7:
@@ -104,44 +103,75 @@ void Touhou15::readDataFromGameProcess() {
                     state.mainMenuState = MainMenuState::ExtraStart;
                 }
                 else {
-                    int practiceFlag = ReadProcessMemoryInt(processHandle, PRACTICE_SELECT_FLAG);
+                    const int practiceFlag = ReadProcessMemoryInt(processHandle, PRACTICE_SELECT_FLAG);
                     state.mainMenuState = (practiceFlag != 0 && practiceFlag != 256) ? MainMenuState::StagePractice : MainMenuState::GameStart;
                 }
                 break;
             }
-            case 9: state.mainMenuState = MainMenuState::StagePractice; break;
-            case 12: state.mainMenuState = MainMenuState::Replays; break;
-            case 11: state.mainMenuState = MainMenuState::PlayerData; break;
-            case 14: state.mainMenuState = MainMenuState::MusicRoom; break;
-            case 3: state.mainMenuState = MainMenuState::Options; break;
-            case 17: state.mainMenuState = MainMenuState::Manual; break;
+
+            case 9:
+                state.mainMenuState = MainMenuState::StagePractice;
+                break;
+
+            case 12:
+                state.mainMenuState = MainMenuState::Replays;
+                break;
+
+            case 11:
+                state.mainMenuState = MainMenuState::PlayerData;
+                break;
+
+            case 14:
+                state.mainMenuState = MainMenuState::MusicRoom;
+                break;
+
+            case 3:
+                state.mainMenuState = MainMenuState::Options;
+                break;
+
+            case 17:
+                state.mainMenuState = MainMenuState::Manual;
+                break;
         }
 
-        mainMenuState = 0;
-        state.gameState = GameState::MainMenu;
     }
+    else {
+        // In game and splash title screen
+        state.gameState = GameState::Playing;
+        state.stageState = StageState::Stage;
 
-    if (state.gameState == GameState::Playing) {
         // Note that ZUN's naming for the BGM file names is not very consistent
         switch (bgm) {
+            // Splash title screen
             case 0:
             case 1:
-                mainMenuState = 0;
-                state.mainMenuState = MainMenuState::TitleScreen;
                 state.gameState = GameState::MainMenu;
+                state.mainMenuState = MainMenuState::TitleScreen;
                 break;
-            case 14: // ending
+
+            // Ending
+            case 14:
                 state.gameState = GameState::Ending;
                 break;
-            case 15: // staff roll
+
+            // Staff roll
+            case 15:
                 state.gameState = GameState::StaffRoll;
                 break;
+
+            // In-game
             default:
                 break;
         }
     }
+    
+    // Check if the game over music is playing.
+    if (bgm_playing == "th128_08.wav") {
+        state.gameState = GameState::GameOver;
+    }
 
     // Boss name display
+    // NOLINTBEGIN(bugprone-branch-clone)
 
     // Stage 1: Seiran (mid-boss 1)
     if (stage == 1 && (stageChapter == 2 && currentStageChapterFrames <= 1600)) {
@@ -184,18 +214,19 @@ void Touhou15::readDataFromGameProcess() {
     // Stage 7 (Extra): Junko + Hecatia (dialogue, final spell)
     else if (stage == 7 && (stageChapter == 41 || stageChapter == 71 || stageChapter == 81)) {
         state.stageState = StageState::Boss;
-        extraBossState = ExtraBossState::JUNKO_AND_HECATIA;
+        extraBossState = ExtraBossStateLoLK::JUNKO_AND_HECATIA;
     }
     // Stage 7 (Extra): Junko only
     else if (stage == 7 && (stageChapter == 46 || stageChapter == 65 || stageChapter == 50 || stageChapter == 69)) {
         state.stageState = StageState::Boss;
-        extraBossState = ExtraBossState::JUNKO;
+        extraBossState = ExtraBossStateLoLK::JUNKO;
     }
     // Stage 7 (Extra): Hecatia only
     else if (stage == 7 && (stageChapter >= 43 && stageChapter <= 70)) {
         state.stageState = StageState::Boss;
-        extraBossState = ExtraBossState::HECATIA;
+        extraBossState = ExtraBossStateLoLK::HECATIA;
     }
+    // NOLINTEND(bugprone-branch-clone)
 
     // Read current game progress
     state.lives = ReadProcessMemoryInt(processHandle, LIVES);
@@ -206,18 +237,18 @@ void Touhou15::readDataFromGameProcess() {
     // Read game mode
     gameMode = static_cast<GameMode>(ReadProcessMemoryInt(processHandle, GAME_MODE));
     switch (gameMode) {
-        case GAME_MODE_STANDARD: break; // could be main menu or playing, no need to overwrite anything
-        case GAME_MODE_REPLAY: state.gameState = GameState::WatchingReplay; break;
-        case GAME_MODE_CLEAR: state.gameState = GameState::StaffRoll; break;
-        case GAME_MODE_PRACTICE: state.gameState = GameState::StagePractice; break;
-        case GAME_MODE_SPELLPRACTICE: state.gameState = GameState::SpellPractice; break;
+        case GameMode::GAME_MODE_STANDARD: break; // could be main menu or playing, no need to overwrite anything
+        case GameMode::GAME_MODE_REPLAY: state.gameState = GameState::WatchingReplay; break;
+        case GameMode::GAME_MODE_CLEAR: state.gameState = GameState::StaffRoll; break;
+        case GameMode::GAME_MODE_PRACTICE: state.gameState = GameState::StagePractice; break;
+        case GameMode::GAME_MODE_SPELLPRACTICE: state.gameState = GameState::SpellPractice; break;
     }
 
     if ((state.gameState == GameState::Playing && stage == 7) || state.gameState != GameState::Playing) {
-        gameType = LEGACY;
+        gameType = GameTypeLoLK::LEGACY;
     }
 
-    if (state.gameState == GameState::Playing && gameType == POINT_DEVICE) {
+    if (state.gameState == GameState::Playing && gameType == GameTypeLoLK::POINT_DEVICE) {
         state.gameState = GameState::Playing_CustomResources; // display retries instead of lives
     }
 }
@@ -246,10 +277,10 @@ std::string Touhou15::getBossName() const {
         case 7:
         {
             switch (extraBossState) {
-                case JUNKO_AND_HECATIA: return "Junko & Hecatia Lapislazuli";
-                case JUNKO: return "Junko";
+                case ExtraBossStateLoLK::JUNKO_AND_HECATIA: return "Junko & Hecatia Lapislazuli";
+                case ExtraBossStateLoLK::JUNKO: return "Junko";
                 default:
-                case HECATIA: return "Hecatia Lapislazuli";
+                case ExtraBossStateLoLK::HECATIA: return "Hecatia Lapislazuli";
             }
         }
         default: return "";
@@ -257,7 +288,7 @@ std::string Touhou15::getBossName() const {
 }
 
 std::string Touhou15::getBGMName() const {
-    return th15_musicNames[bgm];
+    return th15_musicNames.at(bgm);
 }
 
 std::string Touhou15::getCustomResources() const {
@@ -274,10 +305,10 @@ std::string Touhou15::getCustomResources() const {
 void Touhou15::setSmallImageInfo(std::string& icon, std::string& text) const {
     TouhouBase::setSmallImageInfo(icon, text);
 
-    if (shouldShowCoverIcon()) return; // So that the rest isn't executed while in the menus
+    if (shouldShowCoverIcon()) { return; } // So that the rest isn't executed while in the menus
 
     switch (gameType) {
-        case POINT_DEVICE:
+        case GameTypeLoLK::POINT_DEVICE:
         {
             text.append(" Pointdevice (");
             text.append(std::to_string(chapterRetryCount));
@@ -288,7 +319,7 @@ void Touhou15::setSmallImageInfo(std::string& icon, std::string& text) const {
         }
 
         default:
-        case LEGACY:
+        case GameTypeLoLK::LEGACY:
         {
             text.append(" Legacy");
             break;

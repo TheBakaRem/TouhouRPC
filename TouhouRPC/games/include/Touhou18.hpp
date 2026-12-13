@@ -1,35 +1,44 @@
 #pragma once
+
+#include <cstdint>
 #include <string>
+
 #include "TouhouBase.hpp"
 #include "WindowsUtils.hpp"
 
 
 class Touhou18 : public TouhouBase {
 public:
-    Touhou18(PROCESSENTRY32W const& pe32);
+    explicit Touhou18(PROCESSENTRY32W const& pe32);
 
-    // Inherited from TouhouBase
-    int64_t getClientId() const override { return 823266075659599892; };
-    const char* getGameName() const override { return "Touhou 18 - Unconnected Marketeers"; }
+    [[nodiscard]] int64_t getClientId() const override { return 823266075659599892; };
+    [[nodiscard]] std::string getGameName() const override { return "Touhou 18 - Unconnected Marketeers"; }
 
     void readDataFromGameProcess() override;
 
-    // Inherited from TouhouBase
-    std::string getMidbossName() const override;
-    std::string getBossName() const override;
-    std::string getSpellCardName() const override;
-    std::string getBGMName() const override;
-    std::string getCustomResources() const override;
-
-protected:
-    int spellCardID{ -1 };
-    GameMode gameMode{ GAME_MODE_STANDARD };
-    int bgm{ 1 };
-    int money{ 0 };
-    bool seenMidboss{ false };
+    [[nodiscard]] std::string getMidbossName() const override;
+    [[nodiscard]] std::string getBossName() const override;
+    [[nodiscard]] std::string getSpellCardName() const override;
+    [[nodiscard]] std::string getBGMName() const override;
+    [[nodiscard]] std::string getCustomResources() const override;
 
 private:
-    // addresses correct for v1.00a
+    // Selected Spell Card in practice mode
+    int spellCardID{ 0 };
+
+    // Game mode
+    GameMode gameMode{ GameMode::GAME_MODE_STANDARD };
+
+    // Music number
+    int bgm{ 0 };
+
+    // Money counter
+    int money{ 0 };
+
+    // Are we currently against a midboss?
+    bool seenMidboss{ false };
+
+    // Game addresses, correct for v1.00a
     enum address : TouhouAddress {
         CHARACTER = 0x004CCCF4L,
         DIFFICULTY = 0x004CCD00L,

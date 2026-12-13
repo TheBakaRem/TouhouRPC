@@ -1,65 +1,71 @@
 #include "Touhou14_3.hpp"
 
+#include <string>
+
+#include "TouhouBase.hpp"
+#include "WindowsUtils.hpp"
+
 Touhou14_3::Touhou14_3(PROCESSENTRY32W const& pe32) : TouhouBase(pe32) {}
 
-Touhou14_3::~Touhou14_3() {}
-
 void Touhou14_3::readDataFromGameProcess() {
-    menuState = 0;
-    state.gameState = GameState::MainMenu;
-    state.stageState = StageState::Stage;
-    state.mainMenuState = MainMenuState::TitleScreen;
-
     // MENUS
-    TouhouAddress inMenuPtr = ReadProcessMemoryInt(processHandle, IN_MENU_PTR); // Pointer to menu data, most notably which menu is currently open. If nullptr, we're in game, else we're in the menus.
-    menuState = ReadProcessMemoryInt(processHandle, (inMenuPtr + IN_MENU_STATUS_OFFSET));
+    const TouhouAddress menuDataPtr = ReadProcessMemoryInt(processHandle, MENU_DATA_PTR); // Pointer to the data available in the menu (stage completion, scenes completed, etc.)
 
-    TouhouAddress menuDataPtr = ReadProcessMemoryInt(processHandle, MENU_DATA_PTR); // Pointer to the data available in the menu (stage completion, scenes completed, etc.)
-    subItemLock = ReadProcessMemoryInt(processHandle, (menuDataPtr + MENU_DATA_SUB_ITEM_LOCK_OFFSET)); // If == 0, we don't have sub-items. Else if > 0, we have access to sub-items. (Counts the number of completions in Stage 6-1)
-
+    // Check for sub item lock as soon as possible
+    if (menuDataPtr != 0) {
+        subItemLock = ReadProcessMemoryInt(processHandle, (menuDataPtr + MENU_DATA_SUB_ITEM_LOCK_OFFSET));
+    }
+    const TouhouAddress inMenuPtr = ReadProcessMemoryInt(processHandle, IN_MENU_PTR); // Pointer to menu data, most notably which menu is currently open. If nullptr, we're in game, else we're in the menus.
 
     if (inMenuPtr == 0) {
+        // In game
         state.gameState = GameState::Playing_CustomResources;
+        state.stageState = StageState::Stage;
         state.character = Character::Seija;
         state.difficulty = Difficulty::NoDifficultySettings;
     }
     else {
+        // In the main menu
+        state.gameState = GameState::MainMenu;
+        menuState = ReadProcessMemoryInt(processHandle, (inMenuPtr + IN_MENU_STATUS_OFFSET));
         switch (menuState) {
+            // Main menu
             default:
             case 1:
-                // We are in the main menu
-                state.gameState = GameState::MainMenu;
                 state.mainMenuState = MainMenuState::TitleScreen;
                 break;
+            
+            // Options
             case 3:
             case 4:
-                // We are in the options
-                state.gameState = GameState::MainMenu;
                 state.mainMenuState = MainMenuState::Options;
                 break;
+
+            // Manual
             case 5:
-                // We are in the manual pages
-                state.gameState = GameState::MainMenu;
                 state.mainMenuState = MainMenuState::Manual;
                 break;
+
+            // Music room
             case 6:
-                // We are in the music room
-                state.gameState = GameState::MainMenu;
                 state.mainMenuState = MainMenuState::MusicRoom;
                 bgm_playing = ReadProcessMemoryString(processHandle, MUSIC_FILE_PLAYED, 20);
                 break;
+
+            // Replay select
             case 7:
-                // We are selecting a replay
                 state.gameState = GameState::MainMenu;
                 state.mainMenuState = MainMenuState::Replays;
                 break;
+
+            // Scene select
             case 11:
-                // We are selecting a scene
                 state.gameState = GameState::MainMenu;
                 state.mainMenuState = MainMenuState::GameStart_Custom;
                 break;
+
+            // Nicknames list (achievements page)
             case 12:
-                // We are in the nicknames list (achievements page)
                 state.gameState = GameState::MainMenu;
                 state.mainMenuState = MainMenuState::Achievements;
                 break;
@@ -67,33 +73,30 @@ void Touhou14_3::readDataFromGameProcess() {
     }
 
     // Custom menu display
-    if (state.gameState == GameState::MainMenu && state.mainMenuState == MainMenuState::GameStart_Custom) {
+    if (state.gameState == GameState::MainMenu && state.mainMenuState == MainMenuState::GameStart_Custom && menuDataPtr != 0) {
         // Setting total score and completed scenes
-        completedScenes = 0;
-
-        if (menuDataPtr) {
-            completedScenes = ReadProcessMemoryInt(processHandle, (menuDataPtr + MENU_DATA_NB_SCENES_COMPLETED_OFFSET));
-        }
+        // TODO: Total score count
+        completedScenes = ReadProcessMemoryInt(processHandle, (menuDataPtr + MENU_DATA_NB_SCENES_COMPLETED_OFFSET));
     }
 
     // IN-GAME
     if (state.gameState == GameState::Playing_CustomResources) {
-
         // Read current game progress
-        int playerState = ReadProcessMemoryInt(processHandle, LIFE_COUNT);
-        int pauseType = ReadProcessMemoryInt(processHandle, PAUSE);
+        const int playerState = ReadProcessMemoryInt(processHandle, LIFE_COUNT);
+        const int pauseType = ReadProcessMemoryInt(processHandle, PAUSE);
 
         state.score = ReadProcessMemoryInt(processHandle, CURRENT_SCORE);
         stage = ReadProcessMemoryInt(processHandle, CURRENT_STAGE);
         stageFrames = ReadProcessMemoryInt(processHandle, CURRENT_TIMER);
 
-        TouhouAddress itemDataPtr = ReadProcessMemoryInt(processHandle, ITEM_DATA_PTR); // Item data pointer (number of uses on items).
-
-        currMainItem = ReadProcessMemoryInt(processHandle, MAIN_ITEM);
-        state.mainItemUses = ReadProcessMemoryInt(processHandle, (itemDataPtr + ITEM_DATA_MAIN_NB_USES_OFFSET));
-
-        currSubItem = ReadProcessMemoryInt(processHandle, SUB_ITEM);
-        state.subItemUses = ReadProcessMemoryInt(processHandle, (itemDataPtr + ITEM_DATA_SUB_NB_USES_OFFSET));
+        const TouhouAddress itemDataPtr = ReadProcessMemoryInt(processHandle, ITEM_DATA_PTR); // Item data pointer (number of uses on items).
+        if (itemDataPtr != 0) {
+            currMainItem = ReadProcessMemoryInt(processHandle, MAIN_ITEM);
+            state.mainItemUses = ReadProcessMemoryInt(processHandle, (itemDataPtr + ITEM_DATA_MAIN_NB_USES_OFFSET));
+    
+            currSubItem = ReadProcessMemoryInt(processHandle, SUB_ITEM);
+            state.subItemUses = ReadProcessMemoryInt(processHandle, (itemDataPtr + ITEM_DATA_SUB_NB_USES_OFFSET));
+        }
 
         // Check player death
         if (playerState == -1 && pauseType == PauseType::WIN_LOSE) {
@@ -106,10 +109,11 @@ void Touhou14_3::readDataFromGameProcess() {
         }
 
         // Read game mode (done in last, so we can overwrite other game states in case we're in a replay)
-        gameMode = ReadProcessMemoryInt(processHandle, GAME_MODE);
+        gameMode = static_cast<GameMode>(ReadProcessMemoryInt(processHandle, GAME_MODE));
         switch (gameMode) {
-            case GAME_MODE_STANDARD: break; // could be main menu or playing, no need to overwrite anything
-            case GAME_MODE_REPLAY: state.gameState = GameState::WatchingReplay; break;
+            case GameMode::GAME_MODE_STANDARD: break; // could be main menu or playing, no need to overwrite anything
+            case GameMode::GAME_MODE_REPLAY: state.gameState = GameState::WatchingReplay; break;
+            default: break; // Do not handle other game mode types.
         }
     }
 }
@@ -119,42 +123,42 @@ std::string Touhou14_3::getCustomMenuResources() const {
     // Resource std::string
     std::string resources = std::to_string(completedScenes);
     resources.append(" completed scenes");
-    // Can add the number of nicknames earned here.
+    // TODO: Can add the number of nicknames earned here.
     return resources;
 
 }
 
 // Change how the Playing_CustomResources is handled for this game.
-void Touhou14_3::setGameName(std::string& name) const {
+void Touhou14_3::setGameDetailsInfo(std::string& details) const {
     if (state.gameState != GameState::Playing_CustomResources) {
         // We just want to change how Playing_CustomResources is handled.
         // The rest is unchanged.
-        TouhouBase::setGameName(name);
+        TouhouBase::setGameDetailsInfo(details);
         return;
     }
 
-    name.clear();
     // We show the stage number (day-scene) and it's name
+    details.clear();
     if (stage >= 1 && stage <= 75) {
-        name.append(getStageName());
+        details.append(getStageName());
 
-        name.append(": ");
-        name.append(th143_stageNames[stage]);
+        details.append(": ");
+        details.append(th143_stageNames.at(stage));
     }
 }
 
 // Change how the Playing_CustomResources is handled for this game.
-void Touhou14_3::setGameInfo(std::string& info) const {
+void Touhou14_3::setGameStateInfo(std::string& info) const {
     if (state.gameState != GameState::Playing_CustomResources) {
         // We just want to change how Playing_CustomResources is handled.
         // The rest is unchanged.
-        TouhouBase::setGameInfo(info);
+        TouhouBase::setGameStateInfo(info);
         return;
     }
 
     info.clear();
     info.append("Fighting ");
-    info.append(th143_bossAndSpells[stage]);
+    info.append(th143_bossAndSpells.at(stage));
 }
 
 void Touhou14_3::setLargeImageInfo(std::string& icon, std::string& text) const {
@@ -215,14 +219,16 @@ void Touhou14_3::setLargeImageInfo(std::string& icon, std::string& text) const {
             break;
     }
 
-    text.append(" - "); text.append(std::to_string(state.mainItemUses)); text.append(" uses left.");
+    text.append(" - ");
+    text.append(std::to_string(state.mainItemUses));
+    text.append(" uses left.");
 }
 
 void Touhou14_3::setSmallImageInfo(std::string& icon, std::string& text) const {
     icon.clear(), text.clear();
 
     // In-menu check
-    if (shouldShowCoverIcon()) return;
+    if (shouldShowCoverIcon()) { return; }
 
     // In-game (only if we're in stage 6-1 or if said stage has been completed at least once)
     if (stage == 35 || subItemLock > 0) {
@@ -273,7 +279,9 @@ void Touhou14_3::setSmallImageInfo(std::string& icon, std::string& text) const {
         }
 
         if (hasUses) {
-            text.append(" - "); text.append(std::to_string(state.subItemUses)); text.append(" uses left.");
+            text.append(" - ");
+            text.append(std::to_string(state.subItemUses));
+            text.append(" uses left.");
         }
     }
 }
@@ -285,8 +293,8 @@ std::string Touhou14_3::getStageName() const {
         int scene = 0;
 
         // Bruteforce to get day-scene values
-        if (stage >= 1 && stage <= 6) { day = 1;  scene = stage; }
-        else if (stage >= 7 && stage <= 12) { day = 2;  scene = stage - 6; }
+        if      (stage >= 1  && stage <= 6 ) { day = 1;  scene = stage; }
+        else if (stage >= 7  && stage <= 12) { day = 2;  scene = stage - 6; }
         else if (stage >= 13 && stage <= 19) { day = 3;  scene = stage - 12; }
         else if (stage >= 20 && stage <= 26) { day = 4;  scene = stage - 19; }
         else if (stage >= 27 && stage <= 34) { day = 5;  scene = stage - 26; }
@@ -300,22 +308,27 @@ std::string Touhou14_3::getStageName() const {
         name.append(std::to_string(day)); name.append("-"); name.append(std::to_string(scene));
         return name;
     }
-    else { return ""; }
+
+    return "";
 }
 
 // Music name
 std::string Touhou14_3::getBGMName() const {
     std::string fileName = bgm_playing;
-    if (bgm_playing[0] == 'b') fileName = fileName.substr(4); // Remove the "bgm/" part if it exists
+    
+    // Remove the "bgm/" part if it exists
+    if (bgm_playing.at(0) == 'b') {
+        fileName = fileName.substr(4);
+    }
 
-    if (fileName.rfind("th143_01", 0) == 0) { return th143_musicNames[0]; }
-    else if (fileName.rfind("th143_02", 0) == 0) { return th143_musicNames[1]; }
-    else if (fileName.rfind("th143_05", 0) == 0) { return th143_musicNames[2]; }
-    else if (fileName.rfind("th143_06", 0) == 0) { return th143_musicNames[3]; }
-    else if (fileName.rfind("th143_07", 0) == 0) { return th143_musicNames[4]; }
-    else if (fileName.rfind("th14_03", 0) == 0) { return th143_musicNames[5]; }
-    else if (fileName.rfind("th14_12", 0) == 0) { return th143_musicNames[6]; }
-    else if (fileName.rfind("th14_10", 0) == 0) { return th143_musicNames[7]; }
-    else if (fileName.rfind("th125_06", 0) == 0) { return th143_musicNames[8]; }
-    else { return notSupported; } // In case an error occurs
+    if (fileName.starts_with("th143_01")) { return th143_musicNames.at(0); }
+    if (fileName.starts_with("th143_02")) { return th143_musicNames.at(1); }
+    if (fileName.starts_with("th143_05")) { return th143_musicNames.at(2); }
+    if (fileName.starts_with("th143_06")) { return th143_musicNames.at(3); }
+    if (fileName.starts_with("th143_07")) { return th143_musicNames.at(4); }
+    if (fileName.starts_with("th14_03"))  { return th143_musicNames.at(5); }
+    if (fileName.starts_with("th14_12"))  { return th143_musicNames.at(6); }
+    if (fileName.starts_with("th14_10"))  { return th143_musicNames.at(7); }
+    if (fileName.starts_with("th125_06")) { return th143_musicNames.at(8); }
+    return notSupported; // In case an error occurs
 }

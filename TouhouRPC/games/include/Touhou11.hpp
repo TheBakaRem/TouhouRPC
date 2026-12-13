@@ -1,32 +1,34 @@
 #pragma once
+
+#include <cstdint>
 #include <string>
+
 #include "TouhouBase.hpp"
 #include "WindowsUtils.hpp"
 
 
 class Touhou11 : public TouhouBase {
 public:
-    Touhou11(PROCESSENTRY32W const& pe32);
-    ~Touhou11();
+    explicit Touhou11(PROCESSENTRY32W const& pe32);
 
-    // Inherited from TouhouBase
-    int64_t getClientId() const override { return 712067875757752442; };
-    const char* getGameName() const override { return "Touhou 11 - Subterranean Animism"; }
+    [[nodiscard]] int64_t getClientId() const override { return 712067875757752442; };
+    [[nodiscard]] std::string getGameName() const override { return "Touhou 11 - Subterranean Animism"; }
 
     void readDataFromGameProcess() override;
 
-    // Inherited from TouhouBase
-    std::string getMidbossName() const override;
-    std::string getBossName() const override;
-    std::string getBGMName() const override;
-    std::string getCustomResources() const override;
-
-protected:
-    int bgm{ 1 };
-    float power{ 0.0f };
+    [[nodiscard]] std::string getMidbossName() const override;
+    [[nodiscard]] std::string getBossName() const override;
+    [[nodiscard]] std::string getBGMName() const override;
+    [[nodiscard]] std::string getCustomResources() const override;
 
 private:
-    // addresses correct for v1.00a
+    // Background music
+    int bgm{ 0 };
+
+    // Touhou 11 stores power as float values
+    float power{ 0.0F };
+
+    // Game addresses, correct for v1.00a
     enum address : TouhouAddress {
         CHARACTER = 0x004A5710L,
         SUB_CHARACTER = 0x004A5714L,

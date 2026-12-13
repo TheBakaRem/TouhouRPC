@@ -2,13 +2,9 @@
 
 #include <cstdint>
 #include <cstdlib>
-#include <handleapi.h>
 #include <memory>
-#include <memoryapi.h>
 #include <string>
-#include <TlHelp32.h>
 #include <vector>
-#include <Windows.h>
 
 #include "Log.hpp"
 #include "Touhou06.hpp"
@@ -146,7 +142,8 @@ std::unique_ptr<TouhouBase> initializeTouhouGame(bool initLogSilence) {
             case SupportedGame::WBaWC_17:    thGame = std::make_unique<Touhou17>(pe32);      break;
             case SupportedGame::UM_18:       thGame = std::make_unique<Touhou18>(pe32);      break;
 
-            case SupportedGame::Invalid: {
+            case SupportedGame::Invalid:
+            {
                 Log::error("The game has been detected but isn't properly linked by the program. Exiting now...");
                 std::exit(-1);
             }

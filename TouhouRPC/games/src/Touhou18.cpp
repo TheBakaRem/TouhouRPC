@@ -1,26 +1,23 @@
 #include "Touhou18.hpp"
 
+#include <regex>
+#include <string>
+
+#include "TouhouBase.hpp"
+#include "WindowsUtils.hpp"
+
 Touhou18::Touhou18(PROCESSENTRY32W const& pe32) : TouhouBase(pe32) {}
 
 void Touhou18::readDataFromGameProcess() {
-    char mainMenuState = -1;
-    state.gameState = GameState::Playing;
-    state.stageState = StageState::Stage;
-    gameMode = GAME_MODE_STANDARD;
-
     // The BGM playing will be used to determine a lot of things
-    std::string bgm_playing = ReadProcessMemoryString(processHandle, BGM_STR, 20);
+    const std::string bgm_playing = ReadProcessMemoryString(processHandle, BGM_STR, 20);
 
-    // Check if the game over music is playing.
-    if (bgm_playing == "th128_08.wav") {
-        state.gameState = GameState::GameOver;
+    // Get music number value "YY" from BGM string name "thXX_YY.wav"
+    const std::regex reg(R"((bgm/)?th\d+_(\d+).wav)");
+    std::smatch matches;
+    if (std::regex_search(bgm_playing, matches, reg)) {
+        bgm = std::stoi(matches.str(2));
     }
-
-    // Convert the part after the _ and before the . to int
-    // That way it is possible to switch case the BGM playing
-    bool prefixBGM = bgm_playing[0] == 'b';
-    char bgm_id_str[3]{ bgm_playing[prefixBGM ? 9 : 5], bgm_playing[prefixBGM ? 10 : 6], '\0' };
-    bgm = atoi(bgm_id_str);
 
     difficulty = ReadProcessMemoryInt(processHandle, DIFFICULTY);
     switch (difficulty) {
@@ -35,8 +32,8 @@ void Touhou18::readDataFromGameProcess() {
     // Read stage value
     stage = ReadProcessMemoryInt(processHandle, STAGE);
 
-    TouhouAddress menu_pointer = ReadProcessMemoryInt(processHandle, MENU_POINTER);
-    if (state.gameState == GameState::Playing && menu_pointer) {
+    const TouhouAddress menu_pointer = ReadProcessMemoryInt(processHandle, MENU_POINTER);
+    if (menu_pointer != 0) {
         // The most reliable way of determining our current menu state is through the combination of
         // menu display state and extra flags that get set.
         // This is because of a bug detailed in Touhou14's source file
@@ -68,10 +65,12 @@ void Touhou18::readDataFromGameProcess() {
             24 -> ability cards
         */
 
-        int ds = ReadProcessMemoryInt(processHandle, (menu_pointer + 0x18));
-
+        state.gameState = GameState::MainMenu;
+        const int ds = ReadProcessMemoryInt(processHandle, (menu_pointer + 0x18));
         switch (ds) {
-            default: state.mainMenuState = MainMenuState::TitleScreen; break;
+            default:
+                state.mainMenuState = MainMenuState::TitleScreen;
+                break;
             case 5:
             case 6:
             case 7:
@@ -81,55 +80,88 @@ void Touhou18::readDataFromGameProcess() {
                     state.mainMenuState = MainMenuState::ExtraStart;
                 }
                 else {
-                    int practiceFlag = ReadProcessMemoryInt(processHandle, PRACTICE_SELECT_FLAG);
+                    const int practiceFlag = ReadProcessMemoryInt(processHandle, PRACTICE_SELECT_FLAG);
                     state.mainMenuState = (practiceFlag != 0) ? MainMenuState::StagePractice : MainMenuState::GameStart;
                 }
                 break;
             }
-            case 8: state.mainMenuState = MainMenuState::StagePractice; break;
+
+            case 8:
+                state.mainMenuState = MainMenuState::StagePractice;
+                break;
+
             case 18:
             case 19:
-            case 20: state.mainMenuState = MainMenuState::SpellPractice; break;
-            case 12: state.mainMenuState = MainMenuState::Replays; break;
+            case 20:
+                state.mainMenuState = MainMenuState::SpellPractice;
+                break;
+
+            case 12:
+                state.mainMenuState = MainMenuState::Replays;
+                break;
+
             case 10:
-            case 11: state.mainMenuState = MainMenuState::PlayerData; break;
-            case 23: state.mainMenuState = MainMenuState::Achievements; break;
-            case 24: state.mainMenuState = MainMenuState::AbilityCards; break;
-            case 14: state.mainMenuState = MainMenuState::MusicRoom; break;
-            case 3: state.mainMenuState = MainMenuState::Options; break;
-            case 17: state.mainMenuState = MainMenuState::Manual; break;
+            case 11:
+                state.mainMenuState = MainMenuState::PlayerData;
+                break;
+
+            case 23:
+                state.mainMenuState = MainMenuState::Achievements;
+                break;
+
+            case 24:
+                state.mainMenuState = MainMenuState::AbilityCards;
+                break;
+
+            case 14:
+                state.mainMenuState = MainMenuState::MusicRoom;
+                break;
+
+            case 3:
+                state.mainMenuState = MainMenuState::Options;
+                break;
+
+            case 17:
+                state.mainMenuState = MainMenuState::Manual;
+                break;
         }
-
-        mainMenuState = 0;
-        state.gameState = GameState::MainMenu;
     }
+    else {
+        // In-game and splash title screen
+        state.gameState = GameState::Playing;
+        state.stageState = StageState::Stage;
 
-    if (state.gameState == GameState::Playing) {
         // Note that ZUN's naming for the BGM file names is not very consistent
         switch (bgm) {
+            // Splash title screen
             case 0:
             case 1:
-                mainMenuState = 0;
                 state.mainMenuState = MainMenuState::TitleScreen;
                 state.gameState = GameState::MainMenu;
                 break;
-            case 15: // ending
+            
+            // Ending
+            case 15:
                 state.gameState = GameState::Ending;
                 break;
-            case 16: // staff roll
+            
+            // Staff roll
+            case 16:
                 state.gameState = GameState::StaffRoll;
                 break;
+
+            // In-game
             default:
                 break;
         }
     }
 
-    if (state.gameState != GameState::Playing) {
-        // if we're not playing, reset seenMidboss.
-        seenMidboss = false;
+    // Check if the game over music is playing.
+    if (bgm_playing == "th128_08.wav") {
+        state.gameState = GameState::GameOver;
     }
 
-    if (state.stageState == StageState::Stage) {
+    if (state.gameState == GameState::Playing) {
         // We can check a stage state number that will confirm if we're in the stage or in the boss
 
         // Stage state.
@@ -138,7 +170,7 @@ void Touhou18::readDataFromGameProcess() {
         // 41 -> pre-fight appearance conversations
         // 43 -> boss
         // 81 -> post-boss
-        int stageState = ReadProcessMemoryInt(processHandle, STAGE_STATE);
+        const int stageState = ReadProcessMemoryInt(processHandle, STAGE_STATE);
         if (stageState == 0) {
             if (seenMidboss) {
                 state.stageState = StageState::Midboss;
@@ -148,13 +180,12 @@ void Touhou18::readDataFromGameProcess() {
 
                 // Enemy state object
                 // This object holds various information about general ecl state.
-                // Offset 210 is some kind of 'boss attack active' flag, so it briefly flicks to 0 between attacks
+                // Offset 0x210 is some kind of 'boss attack active' flag, so it briefly flicks to 0 between attacks
 
                 // Since it flickers, we can remember that we saw it and just assume we're in a midboss until the stage state or game state changes.
-                TouhouAddress enemy_state_ptr = ReadProcessMemoryInt(processHandle, ENEMY_STATE_POINTER);
-                if (enemy_state_ptr) {
-                    int enemyID = ReadProcessMemoryInt(processHandle, (enemy_state_ptr + 0x210));
-
+                const TouhouAddress enemy_state_ptr = ReadProcessMemoryInt(processHandle, ENEMY_STATE_POINTER);
+                if (enemy_state_ptr != 0) {
+                    const int enemyID = ReadProcessMemoryInt(processHandle, (enemy_state_ptr + 0x210));
                     if (enemyID > 0) {
                         state.stageState = StageState::Midboss;
                         seenMidboss = true;
@@ -163,12 +194,17 @@ void Touhou18::readDataFromGameProcess() {
             }
         }
         else {
-            // reset once we've finished fighting the midboss.
+            // Reset once we've finished fighting the midboss.
             seenMidboss = false;
-            if (stageState == 43) {
-                state.stageState = StageState::Boss;
-            }
         }
+
+        if (stageState == 43) {
+            state.stageState = StageState::Boss;
+        }
+    }
+    else {
+        // If we're not playing, reset seenMidboss.
+        seenMidboss = false;
     }
 
     // Read Spell Card ID (for Spell Practice)
@@ -193,11 +229,11 @@ void Touhou18::readDataFromGameProcess() {
     // Read game mode
     gameMode = static_cast<GameMode>(ReadProcessMemoryInt(processHandle, GAME_MODE));
     switch (gameMode) {
-        case GAME_MODE_STANDARD: break; // could be main menu or playing, no need to overwrite anything
-        case GAME_MODE_REPLAY: state.gameState = GameState::WatchingReplay; break;
-        case GAME_MODE_CLEAR: state.gameState = GameState::StaffRoll; break;
-        case GAME_MODE_PRACTICE: state.gameState = GameState::StagePractice; break;
-        case GAME_MODE_SPELLPRACTICE: state.gameState = GameState::SpellPractice; break;
+        case GameMode::GAME_MODE_STANDARD: break; // could be main menu or playing, no need to overwrite anything
+        case GameMode::GAME_MODE_REPLAY: state.gameState = GameState::WatchingReplay; break;
+        case GameMode::GAME_MODE_CLEAR: state.gameState = GameState::StaffRoll; break;
+        case GameMode::GAME_MODE_PRACTICE: state.gameState = GameState::StagePractice; break;
+        case GameMode::GAME_MODE_SPELLPRACTICE: state.gameState = GameState::SpellPractice; break;
     }
 
     if (state.gameState == GameState::Playing) {
@@ -232,11 +268,11 @@ std::string Touhou18::getBossName() const {
 }
 
 std::string Touhou18::getSpellCardName() const {
-    return th18_spellCardName[spellCardID];
+    return th18_spellCardName.at(spellCardID);
 }
 
 std::string Touhou18::getBGMName() const {
-    return th18_musicNames[bgm];
+    return th18_musicNames.at(bgm);
 }
 
 std::string Touhou18::getCustomResources() const {

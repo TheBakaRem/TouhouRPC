@@ -11,7 +11,6 @@
 
 
 namespace Log {
-    // NOLINTNEXTLINE(cppcoreguidelines-use-enum-class)
     enum LogLevel: std::uint8_t {
         LOG_DEBUG = 0,
         LOG_INFO,
