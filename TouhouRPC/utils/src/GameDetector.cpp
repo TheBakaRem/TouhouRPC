@@ -1,10 +1,11 @@
 #include "GameDetector.hpp"
 
+#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
 #include <string>
-#include <vector>
+#include <TlHelp32.h>
 
 #include "Log.hpp"
 #include "Touhou06.hpp"
@@ -51,36 +52,35 @@ namespace {
     
     struct ProcessNameGamePair {
         SupportedGame game;
-        std::wstring processName;
+        const wchar_t* processName;
     };
 
     // Executables name list and associated game
-    const std::vector<ProcessNameGamePair> processNameList
-    {
-        { SupportedGame::EoSD_6,      L"eosd.exe" },
-        { SupportedGame::EoSD_6,      L"th06e.exe" },
-        { SupportedGame::EoSD_6,      L"“Œ•ûg–‚‹½.exe" },
-        { SupportedGame::EoSD_6,      L"東方紅魔郷.exe" },
-        { SupportedGame::PCB_7,       L"th07.exe" },
-        { SupportedGame::PCB_7,       L"th07e.exe" },
-        { SupportedGame::IN_8,        L"th08.exe" },
-        { SupportedGame::IN_8,        L"th08e.exe" },
-        { SupportedGame::PoFV_9,      L"th09.exe" },
-        { SupportedGame::StB_9_5,     L"th095.exe" },
-        { SupportedGame::MoF_10,      L"th10.exe" },
-        { SupportedGame::SA_11,       L"th11.exe" },
-        { SupportedGame::UFO_12,      L"th12.exe" },
-        { SupportedGame::DS_12_5,     L"th125.exe" },
-        { SupportedGame::GFW_12_8,    L"th128.exe" },
-        { SupportedGame::TD_13,       L"th13.exe" },
-        { SupportedGame::DDC_14,      L"th14.exe" },
-        { SupportedGame::ISC_14_3,    L"Touhou 14,3 Impossible Spell Card.exe" },
-        { SupportedGame::ISC_14_3,    L"th143.exe" },
-        { SupportedGame::LoLK_15,     L"th15.exe" },
-        { SupportedGame::HSiFS_16,    L"th16.exe" },
-        { SupportedGame::WBaWC_17,    L"th17.exe" },
-        { SupportedGame::UM_18,       L"th18.exe"},
-    };
+    const std::array<ProcessNameGamePair, 22> processNameList
+    {{
+        { .game = SupportedGame::EoSD_6,      .processName = L"eosd.exe" },
+        { .game = SupportedGame::EoSD_6,      .processName = L"th06e.exe" },
+        { .game = SupportedGame::EoSD_6,      .processName = L"\x6771\x65b9\x7d05\x9b54\x90f7\x002e\x0065\x0078\x0065" }, // 東方紅魔郷.exe - MSVC shenanigans: kanjis in string literal get split.
+        { .game = SupportedGame::PCB_7,       .processName = L"th07.exe" },
+        { .game = SupportedGame::PCB_7,       .processName = L"th07e.exe" },
+        { .game = SupportedGame::IN_8,        .processName = L"th08.exe" },
+        { .game = SupportedGame::IN_8,        .processName = L"th08e.exe" },
+        { .game = SupportedGame::PoFV_9,      .processName = L"th09.exe" },
+        { .game = SupportedGame::StB_9_5,     .processName = L"th095.exe" },
+        { .game = SupportedGame::MoF_10,      .processName = L"th10.exe" },
+        { .game = SupportedGame::SA_11,       .processName = L"th11.exe" },
+        { .game = SupportedGame::UFO_12,      .processName = L"th12.exe" },
+        { .game = SupportedGame::DS_12_5,     .processName = L"th125.exe" },
+        { .game = SupportedGame::GFW_12_8,    .processName = L"th128.exe" },
+        { .game = SupportedGame::TD_13,       .processName = L"th13.exe" },
+        { .game = SupportedGame::DDC_14,      .processName = L"th14.exe" },
+        { .game = SupportedGame::ISC_14_3,    .processName = L"Touhou 14,3 Impossible Spell Card.exe" },
+        { .game = SupportedGame::ISC_14_3,    .processName = L"th143.exe" },
+        { .game = SupportedGame::LoLK_15,     .processName = L"th15.exe" },
+        { .game = SupportedGame::HSiFS_16,    .processName = L"th16.exe" },
+        { .game = SupportedGame::WBaWC_17,    .processName = L"th17.exe" },
+        { .game = SupportedGame::UM_18,       .processName = L"th18.exe"},
+    },};
     
     bool findRunningTouhouProcess(PROCESSENTRY32W& processEntry, SupportedGame& processGame) {
         std::wstring compare{};
