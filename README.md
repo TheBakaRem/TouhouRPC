@@ -6,7 +6,7 @@ Make sure the *discord_game_sdk.dll* file is in the same folder as the *TouhouRP
 You can use the .dll file available in the Discord Game SDK zip file provided by Discord. You will find the DLLs under the *lib* folder. ([Download link for v3.2.1](https://dl-game-sdk.discordapp.net/3.2.1/discord_game_sdk.zip))
 
 ## Supported games
-- Touhou 06 - Embodiment of Scarlet Devil
+- Touhou 06 - Embodiment of Scarlet Devil (2002)
 - Touhou 07 - Perfect Cherry Blossom
 - Touhou 08 - Imperishable Night
 - Touhou 09 - Phantasmagoria of Flower View
@@ -22,7 +22,6 @@ You can use the .dll file available in the Discord Game SDK zip file provided by
 - Touhou 15 - Legacy of Lunatic Kingdom
 - Touhou 16 - Hidden Stars in Four Seasons
 - Touhou 17 - Wily Beast and Weakest Creature
-- Touhou 18 - Unconnected Marketeers - Trial v0.02a (you must name the game "th18tr.exe")
 - Touhou 18 - Unconnected Marketeers
 
 If you want to see other games or fangames supported, contributions are welcome!
@@ -59,8 +58,21 @@ It is highly recommended to install clangd to benefit from it's features such as
 To enable it, you can add "C++ Clang tools for Windows" in your Visual Studio Installer and integrate `clangd.exe` to the IDE of your choice through their editor plugins system.  
 See the [clangd installation page](https://clangd.llvm.org/installation) for more details.
 
-## Additional notes
-This program supports games patched using the [Touhou Community Reliant Automatic Patcher](https://github.com/thpatch/thcrap). It also supports games using the vpatch.
+## Additional tools support
+TouhouRPC detects and works with games that use the following tools:
+- [Touhou Community Reliant Automatic Patcher](https://github.com/thpatch/thcrap), a game patcher mainly used for language patches.
+- [vpatch](https://maribelhearn.com/tools#vpatch), a program used for input delay fixes, setting customizable window resolutions and fixing some bugs on games up to LoLK.
+- [neopatch](https://github.com/astral4/neopatch), a modern vpatch alternative.
+- [thprac](https://github.com/touhouworldcup/thprac), a standard practice tool and handy game launcher.
+
+Other tools and mods might also work, but have not been tested.
+
+## Linux support
+TouhouRPC can be run through Wine or [Proton](https://github.com/ValveSoftware/Proton), however it cannot hook to your Linux native Discord instance by itself.
+As a workaround, you can install a bridge service in your Wine/Proton prefix that handles this hook. [EnderIce2's rpc-bridge](https://github.com/EnderIce2/rpc-bridge) works perfectly fine in that regard.
+
+Note: Linux support via Proton has currently only been tested through [Bottles](https://usebottles.com/), installed via Flatpak on Debian 13.
+Your mileage may wary depending on your Wine/Proton version, usage, configuration, or even Linux distribution.
 
 ## License
 TouhouRPC is licensed under the [GNU General Public License v3.0](LICENSE).
